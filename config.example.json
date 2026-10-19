@@ -1,0 +1,29 @@
+{
+  "port": 8899,
+  "password": "在这里设置管理员登录密码（首次启动会自动加密保存）",
+  "agentToken": "生成一个随机长字符串作为采集端上报密钥",
+  "title": "苏州首鑫达网络科技有限公司IT电脑硬件资产管理系统",
+  "agentServer": "http://192.168.188.112:8899",
+  "thermal": {
+    "enabled": true,
+    "cpu": 85, "gpu": 85, "mem": 80, "disk": 60, "board": 75,
+    "cooldownMin": 30,
+    "mail": true
+  },
+  "optionStatuses": [],
+  "optionDepts": [],
+  "smtp": {
+    "enabled": false,
+    "host": "smtp.qq.com",
+    "port": 465,
+    "secure": true,
+    "user": "你的邮箱@qq.com",
+    "pass": "邮箱 SMTP 授权码（不是登录密码）",
+    "fromName": "IT资产管理",
+    "to": ["接收告警的邮箱"],
+    "from": "你的邮箱@qq.com"
+  },
+  "org": "公司名称",
+  "phone": "",
+  "cardNote": "电脑有问题联系IT：xxx 电话(微信同号)"
+}

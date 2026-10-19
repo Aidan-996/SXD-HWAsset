@@ -1,0 +1,16 @@
+{
+  "name": "hwasset",
+  "version": "5.0.0",
+  "private": true,
+  "description": "苏州首鑫达网络科技有限公司IT电脑硬件资产管理系统 - 服务端 + Windows 采集端 + Web/手机端",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "@zxing/library": "^0.21.3",
+    "express": "^4.19.2",
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

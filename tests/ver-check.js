@@ -1,0 +1,23 @@
+const puppeteer = require('puppeteer-core');
+const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const BASE = 'http://127.0.0.1:8899';
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const b = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1440, height: 900 } });
+  const p = await b.newPage();
+  const errs = [];
+  p.on('pageerror', e => errs.push('PAGEERROR: ' + e.message));
+  await p.goto(BASE, { waitUntil: 'networkidle2' });
+  await p.waitForSelector('#loginUser', { visible: true });
+  await p.type('#loginUser', 'admin');
+  await p.type('#loginPwd', 'Hh12345678.');
+  await p.click('#loginForm button[type=submit]');
+  await p.waitForSelector('#app:not(.hidden)', { timeout: 15000 });
+  await p.goto(BASE + '/#/settings', { waitUntil: 'networkidle2' });
+  await wait(1800);
+  const txt = await p.evaluate(() => document.querySelector('#view').innerText);
+  const line = txt.split('\n').filter(l => /版本|5\.0|5\.1/.test(l)).slice(0, 6);
+  console.log('设置页版本相关行:\n' + line.join('\n'));
+  console.log('页面错误:', errs.length ? errs.join('\n') : '无');
+  await b.close();
+})();
