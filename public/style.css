@@ -195,7 +195,7 @@ input,textarea,select{font-family:inherit;font-size:14px}
 .icon-btn:hover{color:var(--brand);border-color:var(--brand);background:var(--brand-soft);transform:translateY(-1px);box-shadow:0 4px 10px -3px rgba(79,110,247,.25)}
 .icon-btn:active{transform:scale(.96) translateY(0)}
 
-.view{padding:8px 32px 48px;max-width:1440px;width:100%}
+.view{padding:8px 32px 48px;width:100%}
 
 /* ============ 通用组件 ============ */
 .card{
@@ -1930,7 +1930,7 @@ button.btn-primary:hover::before, a.btn-primary:hover::before, .qbtn.primary:hov
 .settings-grid[data-sub="alerts"],
 .settings-grid[data-sub="storage"],
 .settings-grid[data-sub="general"]{
-  grid-template-columns:1fr;max-width:920px;
+  grid-template-columns:1fr;max-width:1280px;
 }
 /* 子页时把右列的卡片也并到主列（利用 CSS 的 grid 子元素自动跨列） */
 .settings-grid[data-sub="agent"] > div,
