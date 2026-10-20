@@ -41,30 +41,35 @@
     </div>
 
     <nav class="nav">
+      <div class="nav-group">概览</div>
       <a href="#/overview" data-nav="overview" class="nav-home">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>
         <span class="nav-t">首页<small>数据与速览</small></span>
       </a>
+
+      <div class="nav-group">资产管理</div>
       <a href="#/devices" data-nav="devices">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="12" rx="2"/><path d="M7 20h10M9.5 16v4M14.5 16v4"/></svg>
-        <span class="nav-t">电脑资产管理<small>登记 · 二维码</small></span>
+        <span class="nav-t">电脑资产<small>登记 · 二维码</small></span>
         <em id="navDeviceCount" class="nav-badge">0</em>
-      </a>
-      <a href="#/maintain" data-nav="maintain" data-perm="repair.view">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.6 4.6 0 0 0 5.9 5.9l-8.2 8.2a2.6 2.6 0 0 1-3.7-3.7z"/><path d="M14.7 6.3 17.5 3.5a2.6 2.6 0 0 1 3.7 3.7L18.4 10"/></svg>
-        <span class="nav-t">维修保养<small>维修 · 保养记录</small></span>
-      </a>
-      <a href="#/thermal" data-nav="thermal" data-perm="alert.view">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/></svg>
-        <span class="nav-t">温度监控<small>全机温度 · 超限告警</small></span>
-      </a>
-      <a href="#/consumables" data-nav="consumables" data-perm="printer.view">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7 9.5 17.5 4 12"/><path d="M21 3.5 12.5 12"/><circle cx="5" cy="19" r="2.2"/></svg>
-        <span class="nav-t">打印机设备<small>打印计数 · 耗材管理</small></span>
       </a>
       <a href="#/forms" data-nav="forms" data-perm="form.create">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg>
         <span class="nav-t">领用与借出<small>登记 · 归还 · 转交</small></span>
+      </a>
+      <a href="#/locations" data-nav="locations" data-perm="settings.edit">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.6"/></svg>
+        <span class="nav-t">使用位置<small>位置字典 · 设备分布</small></span>
+      </a>
+      <a href="#/consumables" data-nav="consumables" data-perm="printer.view">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7 9.5 17.5 4 12"/><path d="M21 3.5 12.5 12"/><circle cx="5" cy="19" r="2.2"/></svg>
+        <span class="nav-t">打印机<small>计数 · 耗材</small></span>
+      </a>
+
+      <div class="nav-group">运维监控</div>
+      <a href="#/maintain" data-nav="maintain" data-perm="repair.view">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.6 4.6 0 0 0 5.9 5.9l-8.2 8.2a2.6 2.6 0 0 1-3.7-3.7z"/><path d="M14.7 6.3 17.5 3.5a2.6 2.6 0 0 1 3.7 3.7L18.4 10"/></svg>
+        <span class="nav-t">维修保养<small>维修 · 保养记录</small></span>
       </a>
       <a href="#/screens" data-nav="screens" data-perm="monitor.view">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M10.5 8.5v4l3.5-2z" fill="currentColor" stroke="none"/></svg>
@@ -74,14 +79,20 @@
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M7 21h10M9.5 17v4M14.5 17v4"/><path d="M9 10.5 11 9l2 3 2-3 2 1.5"/></svg>
         <span class="nav-t">远程协助<small>远程桌面 · 控制</small></span>
       </a>
-      <a href="#/activity" data-nav="activity" data-perm="monitor.activity">        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7 4 14 2.5-7h5"/></svg>
+      <a href="#/activity" data-nav="activity" data-perm="monitor.activity">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7 4 14 2.5-7h5"/></svg>
         <span class="nav-t">员工行为<small>应用使用统计</small></span>
+      </a>
+      <a href="#/thermal" data-nav="thermal" data-perm="alert.view">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/></svg>
+        <span class="nav-t">温度监控<small>全机温度 · 超限告警</small></span>
       </a>
       <a href="#/alerts" data-nav="alerts" data-perm="alert.view">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>
         <span class="nav-t">硬件告警<small>防资产流失</small></span>
       </a>
-      <style>.nav-dot{position:absolute;top:10px;right:12px;min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:#e11d48;color:#fff;font-size:10.5px;font-weight:600;line-height:17px;text-align:center;animation:fadeIn .2s ease}</style>
+
+      <div class="nav-group">系统管理</div>
       <a href="#/logs" data-nav="logs" data-perm="log.view">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>
         <span class="nav-t">操作日志<small>留痕可查</small></span>
@@ -90,14 +101,20 @@
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         <span class="nav-t">用户<small>账号与权限</small></span>
       </a>
-      <a href="#/locations" data-nav="locations" data-perm="settings.edit">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.6"/></svg>
-        <span class="nav-t">使用位置<small>位置字典 · 设备分布</small></span>
-      </a>
-      <a href="#/settings" data-nav="settings" data-perm="settings.edit">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09A1.65 1.65 0 0 0 10.6 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span class="nav-t">设置<small>系统与采集端</small></span>
-      </a>
+      <div class="nav-item-wrap" data-nav-wrap="settings">
+        <a href="#/settings" data-nav="settings" data-perm="settings.edit" class="nav-parent">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09A1.65 1.65 0 0 0 10.6 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="nav-t">设置<small>系统与采集端</small></span>
+          <svg class="nav-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </a>
+        <div class="nav-sub">
+          <a href="#/settings/account"  data-nav="settings-account">账号与安全</a>
+          <a href="#/settings/general"  data-nav="settings-general" data-perm="settings.edit">基础资料</a>
+          <a href="#/settings/agent"    data-nav="settings-agent" data-perm="settings.edit">采集端部署</a>
+          <a href="#/settings/alerts"   data-nav="settings-alerts" data-perm="settings.edit">告警与通知</a>
+          <a href="#/settings/storage"  data-nav="settings-storage" data-perm="settings.edit">存储与备份</a>
+        </div>
+      </div>
     </nav>
 
     <div class="sidebar-foot">

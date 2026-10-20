@@ -121,6 +121,28 @@ $('#logoutBtn').addEventListener('click', async () => {
   showLogin();
 });
 
+/* 设置父级菜单：点击切换子菜单展开/收起；点击文字仍跳转 */
+document.querySelectorAll('.nav-parent').forEach((a) => {
+  a.addEventListener('click', (e) => {
+    const wrap = a.closest('.nav-item-wrap');
+    if (!wrap) return;
+    // 如果已处于 settings 路由，则点击父级仅切换展开；否则默认行为跳转（hashchange 里会自动展开）
+    if (state.route && state.route.name === 'settings') {
+      e.preventDefault();
+      wrap.classList.toggle('open');
+    }
+  });
+  // 点击箭头图标时只切换展开，不跳转
+  const caret = a.querySelector('.nav-caret');
+  if (caret) {
+    caret.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const wrap = a.closest('.nav-item-wrap');
+      if (wrap) wrap.classList.toggle('open');
+    });
+  }
+});
+
 /* ------------------------- 启动 ------------------------- */
 async function boot() {
   await syncTitle();
@@ -436,7 +458,12 @@ function routeFromHash() {
   else if (parts[0] === 'logs') state.route = { name: 'logs', id: null };
   else if (parts[0] === 'users') state.route = { name: 'users', id: null };
   else if (parts[0] === 'more') state.route = { name: 'more', id: null };
-  else if (parts[0] === 'settings') state.route = { name: 'settings', id: null };
+  else if (parts[0] === 'settings' && parts[1]) state.route = { name: 'settings', id: null, sub: parts[1] };
+  else if (parts[0] === 'settings') {
+    // 无子路由时重定向到默认子页，避免一整页过长
+    location.hash = '#/settings/account';
+    return;
+  }
   else if (parts[0] === 'locations') state.route = { name: 'locations', id: null };
   else if (parts[0] === 'maintain') state.route = { name: 'maintain', id: null };
   else state.route = { name: 'overview', id: null };
@@ -446,12 +473,27 @@ function routeFromHash() {
 function render() {
   $$('.nav a, .tabbar a').forEach((a) => {
     const key = a.getAttribute('data-nav');
-    const active = (key === state.route.name) ||
+    let active = (key === state.route.name) ||
       (state.route.name === 'device' && key === 'devices') ||
       (state.route.name === 'form' && key === 'forms') ||
       (state.route.name === 'cards' && key === 'devices');
+    // settings 子菜单：父级不带 active，由子项承接
+    if (state.route.name === 'settings') {
+      if (key === 'settings') {
+        // 父级只在无子路由时高亮
+        active = !state.route.sub;
+      } else if (key && key.startsWith('settings-')) {
+        active = key === 'settings-' + (state.route.sub || '');
+      }
+    }
     a.classList.toggle('active', active);
   });
+
+  // 设置父级：路由进入 settings 时自动展开子菜单
+  const settingsWrap = document.querySelector('[data-nav-wrap="settings"]');
+  if (settingsWrap) {
+    settingsWrap.classList.toggle('open', state.route.name === 'settings');
+  }
 
   const r = state.route.name;
   // ---- 路由级权限守卫（防止手动改 hash 绕过导航限制）----
@@ -2873,7 +2915,26 @@ function renderLocationsView() {
 }
 
 function renderSettings() {
-  setTitle('设置', '账号、系统参数与采集端部署');
+  const sub = (state.route && state.route.sub) || null;
+  const subTitles = {
+    account:  ['账号与安全',  '当前登录身份 / 系统信息 / 手机端与安全建议'],
+    general:  ['基础资料',    '系统名称、分类 / 状态 / 部门 / 使用位置'],
+    agent:    ['采集端部署',  '安装采集端 / 采集密钥'],
+    alerts:   ['告警与通知',  '硬件温度告警 / 邮件推送'],
+    storage:  ['存储与备份',  '存储位置 / 数据备份与恢复'],
+  };
+  const [t, subT] = subTitles[sub] || ['设置', '账号、系统参数与采集端部署'];
+  setTitle(t, subT);
+  const showSection = (key) => {
+    const map = {
+      account:  ['account', 'sysinfo', 'mobile', 'security'],
+      general:  ['general'],
+      agent:    ['agent', 'token'],
+      alerts:   ['alerts', 'smtp'],
+      storage:  ['storage', 'backup', 'audit'],
+    };
+    return (map[sub] || map.account).includes(key);
+  };
   const s = state.settings || {};
   const u = state.user || {};
   const O = s.options || { custom: {} };
@@ -2882,8 +2943,9 @@ function renderSettings() {
   const cmd = `install.bat ${agentBase} ${s.agentToken || 'TOKEN'}`;
 
   $('#view').innerHTML = `
-    <div class="grid-2">
+    <div class="grid-2 settings-grid" data-sub="${esc(sub || 'account')}">
       <div>
+        ${showSection('account') ? `
         <div class="card setting-block">
           <div class="card-head"><h3>我的账号</h3><span class="sub">当前登录身份</span></div>
           <div class="card-body" style="padding-top:6px;padding-bottom:8px">
@@ -2902,9 +2964,9 @@ function renderSettings() {
               </div>
             </div>
           </div>
-        </div>
+        </div>` : ''}
 
-        ${canPerm('settings.edit') ? `
+        ${showSection('general') && canPerm('settings.edit') ? `
         <div class="card setting-block">
           <div class="card-head"><h3>系统信息与资料卡</h3><span class="sub">需「系统设置」权限</span></div>
           <div class="card-body">
@@ -2927,8 +2989,9 @@ function renderSettings() {
             ${optGroupHtml('location', '使用位置', [], optLocations(O))}
             <p class="muted" style="font-size:12px;margin-top:4px">灰色标签为系统内置项；删除部门 / 位置不会改动已标注该值的设备资料（被使用中的值需先改设备）。位置选项会同时出现在采集端登记窗口与资产管理页的下拉菜单中。</p>
           </div>
-        </div>
+        </div>` : ''}
 
+        ${showSection('agent') && canPerm('settings.edit') ? `
         <div class="card setting-block">
           <div class="card-head"><h3>部署采集端</h3><span class="sub">在每台需要纳管的电脑上执行一次</span></div>
           <div class="card-body">
@@ -2961,6 +3024,7 @@ function renderSettings() {
       </div>
 
       <div>
+        ${showSection('sysinfo') ? `
         <div class="card setting-block">
           <div class="card-head"><h3>系统信息</h3></div>
           <div class="card-body" style="padding-top:6px;padding-bottom:6px">
@@ -2971,9 +3035,9 @@ function renderSettings() {
             ${infoRow('登录方式', '多用户账号（可多端同时在线）')}
             ${infoRow('我的权限', `${esc(u.roleName || '—')} · ${(u.perms || []).length} 项${(u.grants || []).length ? '（含 ' + u.grants.length + ' 项额外授权）' : ''}`)}
           </div>
-        </div>
+        </div>` : ''}
 
-        ${canPerm('settings.edit') && s.storage ? `
+        ${showSection('storage') && canPerm('settings.edit') && s.storage ? `
         <div class="card setting-block">
           <div class="card-head"><h3>${ico('box', 15)} 存储位置</h3><span class="sub">可放到不同磁盘，留空用默认</span></div>
           <div class="card-body">
@@ -3031,7 +3095,7 @@ function renderSettings() {
           </div>
         </div>` : ''}
 
-        ${canPerm('user.manage') || canPerm('log.view') ? `
+        ${showSection('audit') && (canPerm('user.manage') || canPerm('log.view')) ? `
         <div class="card setting-block">
           <div class="card-head"><h3>账号与审计</h3><span class="sub">按权限显示</span></div>
           <div class="card-body" style="display:flex;gap:8px;flex-wrap:wrap">
@@ -3042,7 +3106,7 @@ function renderSettings() {
           </div>
         </div>` : ''}
 
-        ${s.thermal ? `
+        ${showSection('alerts') && s.thermal ? `
         <div class="card setting-block">
           <div class="card-head"><h3>${ico('cpu', 15)} 硬件温度告警</h3><span class="sub">CPU / 显卡 / 内存 / 硬盘 / 主板</span></div>
           <div class="card-body">
@@ -3077,7 +3141,7 @@ function renderSettings() {
           </div>
         </div>` : ''}
 
-        ${s.smtp ? `
+        ${showSection('smtp') && s.smtp ? `
         <div class="card setting-block">
           <div class="card-head"><h3>${ico('mail', 15)} 邮件告警推送</h3><span class="sub">硬件变更 / 设备离线时发邮件提醒</span></div>
           <div class="card-body">
@@ -3111,6 +3175,7 @@ function renderSettings() {
           </div>
         </div>` : ''}
 
+        ${showSection('mobile') ? `
         <div class="card setting-block">
           <div class="card-head"><h3>手机端</h3></div>
           <div class="card-body">
@@ -3123,8 +3188,9 @@ function renderSettings() {
               建议在手机浏览器中选择「添加到主屏幕」，使用体验接近原生应用。
             </p>
           </div>
-        </div>
+        </div>` : ''}
 
+        ${showSection('security') ? `
         <div class="card">
           <div class="card-head"><h3>安全建议</h3></div>
           <div class="card-body">
@@ -3134,7 +3200,7 @@ function renderSettings() {
               <li>定期备份 data 目录（devices.json / aux.json / signs）</li>
             </ul>
           </div>
-        </div>
+        </div>` : ''}
       </div>
     </div>
   `;
