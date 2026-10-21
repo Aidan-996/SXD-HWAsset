@@ -911,12 +911,24 @@ function Get-Metrics {
         $m.memTotal = [int64]($totalKB * 1024)
         $m.memUsed = [int64]($usedKB * 1024)
         $m.memUsedPct = if ($totalKB -gt 0) { [math]::Round(($usedKB / $totalKB) * 100, 1) } else { 0 }
-        if ($os.LastBootUpTime) {
-            $m.uptime = [int64]((Get-Date) - ([datetime]$os.LastBootUpTime)).TotalSeconds
-        }
     } catch {
-        $m.memTotal = 0; $m.memUsed = 0; $m.memUsedPct = 0; $m.uptime = 0
+        try { Write-Log ('内存指标采集失败: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) 'WARN' } catch { }
+        $m.memTotal = 0; $m.memUsed = 0; $m.memUsedPct = 0
     }
+    # 运行时长单独处理：LastBootUpTime 是 DMTF 字符串，直接 [datetime] 转换
+    # 在某些区域设置下会抛异常（曾连累内存值一起被置 0）
+    try {
+        if ($os -and $os.LastBootUpTime) {
+            $boot = $null
+            try { $boot = [System.Management.ManagementDateTimeConverter]::ToDateTime([string]$os.LastBootUpTime) } catch { }
+            if (-not $boot) { try { $boot = [datetime]$os.LastBootUpTime } catch { } }
+            if ($boot -and $boot -gt [datetime]'2000-01-01') {
+                $m.uptime = [int64]((Get-Date) - $boot).TotalSeconds
+            } else {
+                $m.uptime = 0
+            }
+        }
+    } catch { $m.uptime = 0 }
 
     # 磁盘
     $disks = @()
@@ -1002,6 +1014,8 @@ if ($cfg -and $cfg.screen) {
 
 $script:scReady = $false
 $script:shotFail = 0
+$script:loopFail = 0
+$script:cfgLogged = $false
 $script:lastShotAt = 0
 $script:lastApp = ''
 $script:lastTitle = ''
@@ -1232,12 +1246,25 @@ function Add-CursorOverlay {
 }
 
 function Send-ScreenShot {
-    if (-not (Init-Native)) { return }
+    if (-not (Init-Native)) {
+        # 初始化失败时静默 return 会让「屏幕监控一直没画面」无从排查，必须留痕
+        $script:shotFail++
+        if ($script:shotFail -le 3 -or $script:shotFail % 60 -eq 0) {
+            Write-Log ('截图组件未就绪(' + $script:shotFail + ')：截屏依赖 .NET 组件加载失败，请检查 .NET 安装与杀毒拦截') 'WARN'
+        }
+        return
+    }
     $tmp = Join-Path $env:TEMP ('hwshot-' + [guid]::NewGuid().ToString('N') + '.jpg')
     $bmp = $null; $small = $null; $g = $null; $g2 = $null
     try {
         $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
-        if ($vs.Width -le 0 -or $vs.Height -le 0) { return }
+        if ($vs.Width -le 0 -or $vs.Height -le 0) {
+            $script:shotFail++
+            if ($script:shotFail -le 3 -or $script:shotFail % 60 -eq 0) {
+                Write-Log ('截图跳过(' + $script:shotFail + ')：虚拟屏幕尺寸为 ' + $vs.Width + 'x' + $vs.Height + '，通常表示当前会话没有可截取的桌面（如未登录或已锁屏）') 'WARN'
+            }
+            return
+        }
         $bmp = New-Object System.Drawing.Bitmap -ArgumentList ([int]$vs.Width), ([int]$vs.Height)
         $g = [System.Drawing.Graphics]::FromImage($bmp)
         $g.CopyFromScreen($vs.X, $vs.Y, 0, 0, $bmp.Size)
@@ -1679,10 +1706,18 @@ if (-not $gotMutex) {
             $_.ProcessId -ne $PID -and $_.CommandLine -like '*HwAssetAgent.ps1*'
         }
         # 互斥体创建失败时，只有确实存在其它采集端进程才退出
-        if ($dup -or $script:InstanceMutex) {
-            Write-Log '检测到已有采集端实例，本次不重复启动'
-            exit 0
+        if ($dup) {
+            $real = @($dup | Where-Object { $_.ProcessId -ne $PID })
+            if ($real.Count -gt 0) {
+                Write-Log '检测到已有采集端实例，本次不重复启动'
+                exit 0
+            }
         }
+    } catch { }
+    # 互斥体被残留句柄占住但已无其它实例：强制重置，避免开机后采集端「起了但不干活」
+    try {
+        $script:InstanceMutex = New-Object System.Threading.Mutex($true, 'Global\HwAssetAgent_v5')
+        $gotMutex = $true
     } catch { }
 }
 # 退出时释放互斥体（进程结束系统也会自动释放）
@@ -1701,10 +1736,10 @@ Write-Log ('设备唯一标识: ' + $machineId)
 
 $inventory = $null
 $cycle = 0
-$failCount = 0
-$nextReportAt = 0        # 下一次全量上报的时间戳（失败会退避，避免每 15 秒重跑一遍 WMI）
-$retryDelaySec = 0       # 当前失败退避秒数
-$lastCfgSyncAt = 0
+$script:failCount = 0
+$script:nextReportAt = 0        # 下一次全量上报的时间戳（失败会退避，避免每 15 秒重跑一遍 WMI）
+$script:retryDelaySec = 0       # 当前失败退避秒数
+$script:lastCfgSyncAt = 0
 $script:cfgMtime = $null
 try { if (Test-Path -LiteralPath $cfgPath) { $script:cfgMtime = (Get-Item -LiteralPath $cfgPath).LastWriteTimeUtc.Ticks } } catch { }
 $markBase = $env:ProgramData
@@ -1735,10 +1770,13 @@ function Reload-AgentConfig {
 }
 
 while ($true) {
+    # 主循环必须整段兜底：任何未捕获异常都会让进程永久退出，
+    # 而且日志里什么都不会留下（表现为「电脑开着但一直显示离线」）。
+    try {
     $cycle++
     $nowTick = Now-UnixMs
-    $dueReport = ($nextReportAt -le 0) -or ($nowTick -ge $nextReportAt)
-    $dueCfg = ($lastCfgSyncAt -le 0) -or (($nowTick - $lastCfgSyncAt) -ge 60000)
+    $dueReport = ($script:nextReportAt -le 0) -or ($nowTick -ge $script:nextReportAt)
+    $dueCfg = ($script:lastCfgSyncAt -le 0) -or (($nowTick - $script:lastCfgSyncAt) -ge 60000)
 
     # 心跳标记：供本机看门狗判断采集端是否还活着
     if (-not $Once) {
@@ -1748,8 +1786,13 @@ while ($true) {
     # 配置同步独立计时，绝不能把它当成"该上报了"的条件（否则每 60 秒就全量采一次）
     if ($dueCfg -and -not $Once) {
         try { Sync-MonitorConfig } catch { }
-        $lastCfgSyncAt = $nowTick
+        $script:lastCfgSyncAt = $nowTick
         Reload-AgentConfig
+        if (-not $script:cfgLogged) {
+            $script:cfgLogged = $true
+            Write-Log ('监控配置已同步：截图={0} 间隔={1}s 画质={2} 最大宽={3} 仅活动时={4} 空闲阈值={5}s 行为记录={6}' -f `
+                $screenCfg.enabled, $screenCfg.interval, $screenCfg.quality, $screenCfg.maxWidth, $screenCfg.onlyActive, $screenCfg.idleSeconds, $screenCfg.activity)
+        }
     }
 
     if (-not $dueReport -and -not $Once) {
@@ -1814,10 +1857,10 @@ while ($true) {
         }
 
         $r = Send-Report -Payload $payload
-        if ($failCount -gt 0) { Write-Log ('上报已恢复（此前连续失败 {0} 次）' -f $failCount) }
-        $failCount = 0
-        $retryDelaySec = 0
-        $nextReportAt = Now-UnixMs + $ReportEverySec * 1000
+        if ($script:failCount -gt 0) { Write-Log ('上报已恢复（此前连续失败 {0} 次）' -f $script:failCount) }
+        $script:failCount = 0
+        $script:retryDelaySec = 0
+        $script:nextReportAt = (Now-UnixMs) + $ReportEverySec * 1000
         if ($Once) { Write-Log ('上报成功: ' + (ConvertTo-HwaJson $r)) }
 
         # ---- 屏幕监控与行为记录（开关由服务端下发，管理员在网页上控制）----
@@ -1836,12 +1879,12 @@ while ($true) {
             }
         }
     } catch {
-        $failCount++
+        $script:failCount++
         # 失败退避：15 → 30 → 60 → 120 → 300 秒封顶，避免断网时每 15 秒重跑一遍全量硬件清点
-        if ($retryDelaySec -le 0) { $retryDelaySec = 15 } else { $retryDelaySec = [Math]::Min(300, $retryDelaySec * 2) }
-        $nextReportAt = Now-UnixMs + $retryDelaySec * 1000
-        if ($failCount -le 3 -or $failCount % 10 -eq 0) {
-            Write-Log ('上报失败({0}次)，{1} 秒后重试：{2}' -f $failCount, $retryDelaySec, $_.Exception.Message) 'WARN'
+        if ($script:retryDelaySec -le 0) { $script:retryDelaySec = 15 } else { $script:retryDelaySec = [Math]::Min(300, $script:retryDelaySec * 2) }
+        $script:nextReportAt = (Now-UnixMs) + $script:retryDelaySec * 1000
+        if ($script:failCount -le 3 -or $script:failCount % 10 -eq 0) {
+            Write-Log ('上报失败({0}次)，{1} 秒后重试：{2}' -f $script:failCount, $script:retryDelaySec, $_.Exception.Message) 'WARN'
         }
         # 安装自检（-Once）：失败必须返回非 0，install.bat 才能提示用户
         if ($Once) {
@@ -1853,6 +1896,15 @@ while ($true) {
 
     if ($Once) { break }
     Wait-Tick -Seconds $Interval
+    } catch {
+        # 记录异常并继续下一轮，绝不让采集端静默死掉
+        $script:loopFail++
+        if ($script:loopFail -le 5 -or $script:loopFail % 20 -eq 0) {
+            Write-Log ('主循环异常(' + $script:loopFail + ')，继续运行: ' + $_.Exception.Message) 'ERROR'
+        }
+        try { Set-Content -LiteralPath $markPath -Value (Now-UnixMs) -ErrorAction Stop } catch { }
+        Start-Sleep -Seconds 15
+    }
 }
 
 Release-AgentMutex

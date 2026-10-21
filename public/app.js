@@ -20,6 +20,8 @@ const state = {
   wsTimer: null,
   lastChartDraw: 0,
   renderLock: 0,
+  /* 在线超时阈值（毫秒）：由服务端 /api/devices 的 onlineTimeout 下发，兜底 6 分钟 */
+  onlineTimeout: 360000,
 };
 
 /* ------------------------- 工具 ------------------------- */
@@ -284,6 +286,7 @@ function applyRoleUI() {
 
 async function loadDevices() {
   const d = await api('/api/devices');
+  if (d.onlineTimeout) state.onlineTimeout = d.onlineTimeout;
   state.devices = d.devices || [];
   updateNav();
   render();
@@ -980,7 +983,6 @@ function matchesFilter(d) {
       if (t !== state.fType) return false;
     }
   }
-  if (state.fStatus && ((d.asset && d.asset.status) || '在用') !== state.fStatus) return false;
   if (state.fDept && ((d.asset && d.asset.department) || '') !== state.fDept) return false;
   if (state.fLocNone && String((d.asset && d.asset.location) || '').trim()) return false;
   if (state.filter === 'online' && !d.online) return false;
@@ -1075,8 +1077,7 @@ function renderDevicesView(keepScroll) {
   const O = optAll();
   const typeOpts = [['', '全部分类'], ['desktop', '台式机'], ['laptop', '笔记本'], ['aio', '一体机'], ['server', '服务器'], ['manual', '手动录入']]
     .concat(O.types.filter((t) => !['台式机', '笔记本', '一体机', '服务器', '手动录入'].includes(t)).map((t) => [t, t]));
-  const statusOpts = ['', '在用', '借用中', '闲置', '备用', '维修中', '已报废'].concat(
-    O.statuses.filter((s) => !['在用', '借用中', '闲置', '备用', '维修中', '已报废'].includes(s)));
+  const statusOpts = ['', 'online', 'offline'];
   const canOpt = canPerm('settings.edit');
   const selN = state.devSel.size;
 
@@ -1093,8 +1094,7 @@ function renderDevicesView(keepScroll) {
           ${canOpt ? '<option value="__add__">＋ 新增分类…</option>' : ''}
         </select>
         <select class="fsel" id="fStatus">
-          ${statusOpts.map((v) => `<option value="${v}">${v === '__add__' ? '＋ 新增状态…' : (v || '全部状态')}</option>`).join('')}
-          ${canOpt ? '<option value="__add__">＋ 新增状态…</option>' : ''}
+          ${statusOpts.map((v) => `<option value="${v}" ${((state.filter === 'online' || state.filter === 'offline') ? state.filter : '') === v ? 'selected' : ''}>${v === 'online' ? '在线（已开机）' : v === 'offline' ? '离线（已关机）' : '全部状态'}</option>`).join('')}
         </select>
         <select class="fsel" id="fDept">
           <option value="">全部部门</option>
@@ -1121,7 +1121,7 @@ function renderDevicesView(keepScroll) {
           <thead><tr>
             <th style="width:36px"><input type="checkbox" id="selAll" ${list.length && selN === list.length ? 'checked' : ''}></th>
             <th>资产名称</th><th>资产编号</th><th>品牌 / 型号</th><th>序列号</th><th>分类</th>
-            <th>规格 / 配置</th><th>使用部门</th><th>状态</th><th>使用人</th><th>使用位置</th><th>负载 / 温度</th><th>操作</th>
+            <th>规格 / 配置</th><th>使用部门</th><th>状态</th><th>使用人</th><th>使用位置</th><th>使用状态</th><th>负载 / 温度</th><th>操作</th>
           </tr></thead>
           <tbody id="deviceRows">
             ${list.length ? list.map(deviceRow).join('') : emptyRows()}
@@ -1132,7 +1132,7 @@ function renderDevicesView(keepScroll) {
   `;
 
   // 下拉当前值
-  $('#fStatus').value = state.fStatus || '';
+  $('#fStatus').value = (state.filter === 'online' || state.filter === 'offline') ? state.filter : '';
   $('#fDept').value = state.fDept || '';
 
   bindDevTabs();
@@ -1167,8 +1167,7 @@ function renderDevicesView(keepScroll) {
     state.fType = e.target.value; renderDevicesView(true);
   });
   $('#fStatus').addEventListener('change', (e) => {
-    if (e.target.value === '__add__') { addOptionFlow('status'); return; }
-    state.fStatus = e.target.value; renderDevicesView(true);
+    state.filter = e.target.value; renderDevicesView(true);
   });
   $('#fDept').addEventListener('change', (e) => {
     if (e.target.value === '__add__') { addOptionFlow('dept'); return; }
@@ -1226,6 +1225,8 @@ function bindDeviceRows() {
     });
     const dp = tr.querySelector('[data-act="dept"]');
     if (dp) dp.addEventListener('click', (e) => { e.stopPropagation(); openDeptModal([id]); });
+    const stb = tr.querySelector('[data-act="status"]');
+    if (stb) stb.addEventListener('click', (e) => { e.stopPropagation(); openStatusModal([id]); });
     const tf = tr.querySelector('[data-act="transfer"]');
     if (tf) tf.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1283,23 +1284,20 @@ function netCell(rx, tx) {
 
 function deviceRow(d) {
   const a = d.asset || {};
+  const assetSt = a.status || '在用';
+  const stCls = { '在用': 'on', '借用中': 'blue', '备用': 'blue', '闲置': '', '维修中': 'warn', '已报废': 'danger' }[assetSt] || '';
   const serial = (d.hardware && d.hardware.system && d.hardware.system.serial) || '';
   const typeText = d.manual ? (a.type || '手动录入') : (d.deviceType || '待采集');
   const typeCls = d.deviceTypeKey && ['laptop', 'desktop', 'server', 'aio'].includes(d.deviceTypeKey) ? d.deviceTypeKey : '';
   const brandModel = [a.vendor || (d.hardware && d.hardware.system && d.hardware.system.manufacturer) || d.deviceVendor,
     a.model || (d.hardware && d.hardware.system && d.hardware.system.model) || d.deviceModel]
     .filter(Boolean).join(' ') || '—';
-  const status = a.status || '在用';
-  const statusCls = { '在用': 'on', '借用中': 'warn', '闲置': 'blue', '备用': 'blue', '维修中': 'warn', '已报废': 'off' }[status] || 'off';
   const cfg = d.manual
     ? ([d.cpu && d.cpu.model ? cpuFull(d.cpu.model) : '', d.memory && d.memory.total && gb(d.memory.total) !== '—' ? gb(d.memory.total) + ' 内存' : '', a.type || ''].filter(Boolean).join(' · ') || '未填写配置')
     : [cpuFull(d.cpu.model),
       gb(d.memory.total) !== '—' ? gb(d.memory.total) + ' 内存' : '',
       d.diskCount ? d.diskCount + ' 盘' : '',
       d.gpu || ''].filter(Boolean).join(' · ');
-  const statBadge = d.manual
-    ? '<span class="badge blue">手动录入</span>'
-    : `<span class="badge ${d.online ? 'on' : 'off'}"><i class="dot ${d.online ? 'on' : 'off'}"></i>${d.online ? '在线' : '离线'}</span>`;
   /* 温度超限角标：只有超过阈值才出现，避免表格太挤 */
   const th = d.thermal || {};
   const thVal = th.hottest ? (Math.round(th.hottest * 10) / 10) : 0;
@@ -1335,18 +1333,22 @@ function deviceRow(d) {
     <td>${typeCls ? `<span class="dtype ${typeCls}">${esc(typeText)}</span>` : `<span style="font-size:12.5px;color:var(--muted)">${esc(typeText)}</span>`}</td>
     <td style="max-width:300px"><span style="display:block;font-size:12px;color:var(--muted);line-height:1.5" title="${esc(cfg)}">${esc(cfg)}</span></td>
     <td style="white-space:nowrap">${esc(a.department || '—')}</td>
-    <td style="white-space:nowrap"><span class="badge ${statusCls}">${esc(status)}</span>${d.manual ? '' : `<div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px">${statBadge}${tempBadge}</div>`}</td>
+    <td class="c-stat" style="white-space:nowrap">${d.manual
+      ? '<span class="badge blue">手动录入</span>'
+      : `<span class="badge ${d.online ? 'on' : 'off'}" data-online title="${d.online ? '电脑已开机，心跳正常' : '电脑已关机或断网，超过 6 分钟未收到心跳'}"><i class="dot ${d.online ? 'on' : 'off'}"></i>${d.online ? '在线' : '离线'}</span>`}${(!d.manual && tempBadge) ? `<div style="margin-top:3px">${tempBadge}</div>` : ''}</td>
     <td class="c-user" style="white-space:nowrap"><div style="font-weight:500">${esc(a.owner || '未指定')}</div><div style="font-size:11.5px;color:var(--muted-2);white-space:nowrap">${esc(a.phone || '')}</div></td>
     <td style="white-space:nowrap"><span class="loc-chip" title="${esc(a.location || '未设置位置')}">${ico('tag', 12)} ${esc(a.location || '—')}</span></td>
+    <td class="c-asset-st" style="white-space:nowrap"><span class="badge ${stCls}" title="使用状态">${esc(assetSt)}</span></td>
     <td class="c-real">${d.manual
       ? '<span class="muted" style="font-size:12px">未接入</span>'
       : `<div style="min-width:96px">${usageBar(d.metrics.cpu)}<div style="height:4px"></div>${usageBar(d.metrics.memUsedPct)}${tempsGrid}
         </div>`}</td>
     <td class="c-ops" onclick="event.stopPropagation()">
       <div class="row-ops">
-        <button class="rbtn" data-act="view" title="查看详情">查看</button>
-        ${canPerm('device.edit') ? `<button class="rbtn" data-act="dept" title="划分部门">部门</button>` : ''}
-        ${canPerm('device.transfer') ? `<button class="rbtn" data-act="transfer" title="调拨换人">调拨</button>` : ''}
+        <button class="rbtn" data-act="view" title="查看电脑信息">查看电脑信息</button>
+        ${canPerm('device.edit') ? `<button class="rbtn" data-act="dept" title="更改使用部门">更改使用部门</button>` : ''}
+        ${canPerm('device.edit') ? `<button class="rbtn" data-act="status" title="更改电脑使用状态">更改电脑使用状态</button>` : ''}
+        ${canPerm('device.transfer') ? `<button class="rbtn" data-act="transfer" title="更换使用人">更换使用人</button>` : ''}
         ${canPerm('form.create') ? `<button class="rbtn" data-act="loan" title="领用 / 借用">领用借出</button>` : ''}
         ${canPerm('device.qr') ? `<a class="rbtn" href="#/cards/${encodeURIComponent(d.id)}" title="二维码资料卡">二维码卡</a>` : ''}
         ${d.manual && canPerm('device.edit') ? `<button class="rbtn" data-act="edit" title="编辑配置">编辑</button>` : ''}
@@ -1467,6 +1469,65 @@ function openDeptModal(ids) {
 function closeDeptModal() {
   const m = $('#deptModal');
   if (m) m.classList.add('hidden');
+}
+
+/* ---- 使用状态快捷修改（列表操作列） ---- */
+function openStatusModal(ids) {
+  const m = $('#statusModal');
+  if (!m || !ids || !ids.length) return;
+  m.dataset.ids = JSON.stringify(ids);
+  const first = state.devices.find((x) => x.id === ids[0]);
+  const cur = (first && first.asset && first.asset.status) || '在用';
+  $('#stSub').textContent = ids.length === 1
+    ? (first ? first.hostname + ' · ' : '') + '选择新的使用状态，保存后立即生效'
+    : `已选 ${ids.length} 台设备 · 统一修改使用状态`;
+  $('#st-sel').innerHTML = optAll().statuses.map((v) =>
+    `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  const sel = state.devSel && state.devSel.size > 0;
+  const brow = $('#st-batch-row');
+  if (brow) {
+    brow.classList.toggle('hidden', !sel);
+    const n = $('#st-batch-n');
+    if (n) n.textContent = state.devSel.size;
+    const cb = $('#st-batch');
+    if (cb) cb.checked = false;
+  }
+  $('#stErr').textContent = '';
+  m.classList.remove('hidden');
+}
+
+function closeStatusModal() {
+  const m = $('#statusModal');
+  if (m) m.classList.add('hidden');
+}
+
+async function submitStatus() {
+  const m = $('#statusModal');
+  if (!m) return;
+  const st = $('#st-sel').value;
+  let ids = [];
+  try { ids = JSON.parse(m.dataset.ids || '[]'); } catch (e) { ids = []; }
+  const batchCb = $('#st-batch');
+  if (batchCb && batchCb.checked && state.devSel && state.devSel.size) {
+    ids = [...new Set(ids.concat([...state.devSel]))];
+  }
+  if (!ids.length) { $('#stErr').textContent = '没有要修改的设备'; return; }
+  const btn = $('#stSave');
+  btn.disabled = true;
+  let ok = 0, fail = 0;
+  for (const id of ids) {
+    try {
+      await api('/api/devices/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ status: st }) });
+      ok++;
+    } catch (e) { fail++; }
+  }
+  btn.disabled = false;
+  closeStatusModal();
+  if (state.devSel) { state.devSel.clear(); }
+  toast(fail ? `修改完成：${ok} 台成功，${fail} 台失败` : `使用状态已改为「${st}」（${ok} 台）`);
+  await loadDevices();
+  if (state.route.name === 'device') await renderDevice(state.route.id);
+  else renderDevicesView();
 }
 
 async function submitDept() {
@@ -1669,7 +1730,7 @@ function patchRow(d) {
   if (d.manual) { renderDevicesView(true); return; }
   const tr = $(`tr[data-id="${cssEscape(d.id)}"]`);
   if (!tr) { renderDevicesView(true); return; }
-  const badge = tr.querySelector('.c-stat .badge');
+  const badge = tr.querySelector('[data-online]') || tr.querySelector('.c-stat .badge');
   if (badge) {
     badge.className = 'badge ' + (d.online ? 'on' : 'off');
     badge.innerHTML = `<i class="dot ${d.online ? 'on' : 'off'}"></i>${d.online ? '在线' : '离线'}`;
@@ -1698,12 +1759,15 @@ function patchRow(d) {
 }
 
 function refreshStatus() {
-  if (state.route.name === 'devices') {
-    state.devices.forEach((d) => {
-      const online = Date.now() - d.lastSeen < 45000;
-      if (online !== d.online) { d.online = online; patchRow(d); }
-    });
-  }
+  if (state.route.name !== 'devices') return;
+  /* 与服务端保持一致：用服务端下发的 onlineTimeout（6 分钟）判定，
+     不要写死 45 秒 —— 采集端全量上报是 5 分钟一次，45 秒会把正常在线的机器误判为离线。 */
+  const tmo = state.onlineTimeout || 360000;
+  state.devices.forEach((d) => {
+    if (d.manual) return;                 // 台账设备不做心跳判定
+    const online = Date.now() - (d.lastSeen || 0) < tmo;
+    if (online !== d.online) { d.online = online; patchRow(d); }
+  });
 }
 
 /* ------------------------- 设备详情 ------------------------- */
@@ -3560,6 +3624,15 @@ function bindModal() {
     if (dSel) dSel.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitDept(); } });
   }
 
+  const sm = $('#statusModal');
+  if (sm) {
+    $$('[data-dclose]', sm).forEach((el) => el.addEventListener('click', closeStatusModal));
+    const sSave = $('#stSave');
+    if (sSave) sSave.addEventListener('click', submitStatus);
+    const sSel = $('#st-sel');
+    if (sSel) sSel.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitStatus(); } });
+  }
+
   const modal = $('#modal');
   if (!modal) return;
   $$('[data-close]', modal).forEach((el) => el.addEventListener('click', closeModal));
@@ -3571,6 +3644,8 @@ function bindModal() {
       if (tmx && !tmx.classList.contains('hidden')) closeTransferModal();
       const dmx = $('#deptModal');
       if (dmx && !dmx.classList.contains('hidden')) closeDeptModal();
+      const smx = $('#statusModal');
+      if (smx && !smx.classList.contains('hidden')) closeStatusModal();
     }
   });
   $('#m-hostname').addEventListener('keydown', (e) => {
@@ -3639,6 +3714,7 @@ setInterval(() => {
   if (state.route.name === 'devices' || state.route.name === 'overview') {
     if (document.visibilityState === 'visible') {
       api('/api/devices').then((d) => {
+        if (d.onlineTimeout) state.onlineTimeout = d.onlineTimeout;
         state.devices = d.devices || [];
         updateNav();
         if (state.route.name === 'overview' && state.stats) {

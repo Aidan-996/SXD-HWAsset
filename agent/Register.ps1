@@ -293,7 +293,7 @@ if (-not $Owner -and $cfg -and $cfg.owner) { $Owner = [string]$cfg.owner }
 if (-not $Department -and $cfg -and $cfg.department) { $Department = [string]$cfg.department }
 if (-not $AssetNo -and $cfg -and $cfg.assetNo) { $AssetNo = [string]$cfg.assetNo }
 if (-not $Location -and $cfg -and $cfg.location) { $Location = [string]$cfg.location }
-if (-not $Server) { $Server = 'http://192.168.188.112:8899' }
+if (-not $Server) { $Server = 'http://192.168.1.220:8899' }
 $Server = $Server.TrimEnd('/')
 
 function Save-Json {

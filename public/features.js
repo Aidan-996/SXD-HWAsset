@@ -2639,11 +2639,17 @@ function paintMonGrid(r) {
     const has = d.shotAt && d.day && d.file;
     const url = has ? `/api/screens/${encodeURIComponent(d.id)}/frame/${d.day}/${encodeURIComponent(d.file)}` : '';
     const fresh = d.shotAt && Date.now() - d.shotAt < Math.max(120000, (c.screenInterval || 60) * 3000);
+    /* 三种状态要分开说清楚，否则「电脑开着却没画面」会被误读成离线：
+       离线 = 心跳停了；无画面 = 在线但没截到图（未开启/空闲/截屏失败） */
+    let tag = '';
+    if (!d.online) tag = '<i class="mon-off">离线</i>';
+    else if (has && !fresh) tag = '<i class="mon-off" title="心跳正常，但最新画面已过期">画面过期</i>';
+    else if (!has) tag = '<i class="mon-off">无画面</i>';
     return `<a class="mon-card" href="#/screens/${encodeURIComponent(d.id)}">
       <div class="mon-thumb">
         ${has ? `<img src="${url}" loading="lazy" onerror="this.style.display='none'">` : `<div class="mon-ph">${ico('monitor', 26)}<span>暂无画面</span></div>`}
         ${fresh ? '<i class="mon-live">实时</i>' : ''}
-        ${d.online ? '' : '<i class="mon-off">离线</i>'}
+        ${tag}
       </div>
       <div class="mon-info">
         <b>${esc(d.hostname || d.id)}</b>

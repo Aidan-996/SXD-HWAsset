@@ -10,7 +10,7 @@ rem  静默安装（批量部署用）：
 rem      install.bat "" "" 部门 姓名 [资产编号] [位置]
 rem      第 1、2 个参数留空即使用内置服务器与密钥
 rem ============================================================
-set "DEFAULT_SERVER=http://192.168.188.112:8899"
+set "DEFAULT_SERVER=http://192.168.1.220:8899"
 set "DEFAULT_TOKEN=da0e23b54e45662eae9e2d41a73c57c6"
 
 set "SERVER=%~1"
@@ -129,13 +129,26 @@ for /f "tokens=1,2,3 delims=|" %%a in ("!REGINFO!") do (
 )
 echo         使用人=!HWOWNER!  部门=!HWDEPT!  位置=!HWLOC!
 
-echo   [4/6] 注册开机自启...
-schtasks /Create /TN "HwAssetAgent" /TR "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"!DEST!\HwAssetAgent.ps1\"" /SC ONLOGON /RL HIGHEST /F >nul 2>&1
+echo   [4/6] 注册开机自启（三层保障）...
+rem ---- 保障 1：用户登录即启动（ONLOGON）—— 截屏/行为采集必须在交互会话里才能拿到画面 ----
+schtasks /Create /TN "HwAssetAgent" /TR "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"!DEST!\HwAssetAgent.ps1\"" /SC ONLOGON /RL HIGHEST /F >nul 2>&1
 if errorlevel 1 (
-  echo         [警告] 计划任务注册失败（不影响本次运行，重启后需手动启动）。
+  echo         [警告] 计划任务 HwAssetAgent 注册失败。
 ) else (
   echo         已注册计划任务 HwAssetAgent
 )
+
+rem ---- 保障 2：开机即启动（ONSTART + SYSTEM），不依赖是否有人登录 ----
+rem 用于远程重启 / 无人值守时立刻恢复资产上报；SYSTEM 会话截不到桌面，只做上报与心跳
+schtasks /Create /TN "HwAssetAgentBoot" /TR "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"!DEST!\HwAssetAgent.ps1\"" /SC ONSTART /RU SYSTEM /RL HIGHEST /F >nul 2>&1
+if errorlevel 1 (
+  echo         [提示] 开机启动任务未注册（部分精简系统不支持 SYSTEM 任务，不影响登录启动）。
+) else (
+  echo         已注册开机启动任务 HwAssetAgentBoot
+)
+
+rem ---- 保障 3：启动文件夹快捷方式，兜底计划任务被安全软件拦截的情况 ----
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $s=New-Object -ComObject WScript.Shell; $k=$s.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'HwAssetAgent.lnk')); $k.TargetPath='powershell.exe'; $k.Arguments='-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"!DEST!\HwAssetAgent.ps1\"'; $k.WorkingDirectory='!DEST!'; $k.WindowStyle=7; $k.Save(); Write-Host '         已创建登录启动项（启动文件夹兜底）' } catch { Write-Host '         [提示] 启动文件夹兜底项创建失败，不影响前两层自启' }" 2>nul
 
 echo   [5/6] 正在采集一次硬件上报资产...
 powershell -NoProfile -ExecutionPolicy Bypass -File "!DEST!\HwAssetAgent.ps1" -Once

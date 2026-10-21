@@ -15,3 +15,9 @@ node_modules/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# 测试实例与测试截图产物（每次跑测试都会变，不入库）
+v41test/
+v42test/
+tests/shots/
+tests/*.png

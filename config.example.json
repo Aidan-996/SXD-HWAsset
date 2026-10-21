@@ -3,7 +3,7 @@
   "password": "在这里设置管理员登录密码（首次启动会自动加密保存）",
   "agentToken": "生成一个随机长字符串作为采集端上报密钥",
   "title": "苏州首鑫达网络科技有限公司IT电脑硬件资产管理系统",
-  "agentServer": "http://192.168.188.112:8899",
+  "agentServer": "http://192.168.1.220:8899",
   "thermal": {
     "enabled": true,
     "cpu": 85, "gpu": 85, "mem": 80, "disk": 60, "board": 75,

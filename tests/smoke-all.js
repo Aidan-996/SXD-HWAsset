@@ -37,7 +37,7 @@ const PAGES = [
   await page.goto(BASE, { waitUntil: 'networkidle2' });
   await page.waitForSelector('#loginUser', { visible: true });
   await page.type('#loginUser', 'admin');
-  await page.type('#loginPwd', 'admin123');
+  await page.type('#loginPwd', process.env.ADMIN_PWD || 'admin123');
   await page.click('#loginForm button[type=submit]');
   await page.waitForSelector('#app:not(.hidden)', { timeout: 15000 });
   await wait(1800);

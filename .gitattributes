@@ -1,0 +1,9 @@
+* text=auto
+
+# 采集端关键文件必须保持原始字节：install.bat/uninstall.bat 为 GBK+CRLF，
+# HwAssetAgent.ps1 / Register.ps1 为 UTF-8 BOM。
+# 一旦被 Git 做换行符或编码转换，会导致 cmd 解析失败或 PS5.1 按 GBK 误解码报语法错。
+agent/install.bat -text
+agent/uninstall.bat -text
+agent/HwAssetAgent.ps1 -text
+agent/Register.ps1 -text

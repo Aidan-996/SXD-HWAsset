@@ -381,10 +381,10 @@ input,textarea,select{font-family:inherit;font-size:14px}
 table{width:100%;border-collapse:collapse;min-width:960px}
 thead th{
   text-align:left;font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;
-  padding:12px 10px;background:var(--panel-2);border-bottom:1px solid var(--line-2);white-space:nowrap;
+  padding:12px 6px;background:var(--panel-2);border-bottom:1px solid var(--line-2);white-space:nowrap;
   position:sticky;top:0;
 }
-tbody td{padding:14px 10px;border-bottom:1px solid var(--line-2);font-size:13px;vertical-align:middle;color:var(--text)}
+tbody td{padding:14px 6px;border-bottom:1px solid var(--line-2);font-size:13px;vertical-align:middle;color:var(--text)}
 tbody td.c-extra{display:none}
 .net{display:flex;flex-direction:column;gap:1px;font-size:11.5px;color:#54637a;line-height:1.35;font-variant-numeric:tabular-nums}
 .net .rx{color:#0284c7}
@@ -395,8 +395,8 @@ tbody tr.sel{background:#e5edff}
 tbody tr:last-child td{border-bottom:0}
 .c-check{width:36px;text-align:center}
 .c-check input{width:15px;height:15px;accent-color:var(--brand);cursor:pointer}
-.c-ops{white-space:nowrap}
-.row-ops{display:flex;gap:4px;align-items:center}
+.c-ops{width:212px;min-width:212px}
+.row-ops{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .rbtn{
   height:26px;padding:0 7px;border-radius:6px;border:1px solid var(--line);background:var(--panel);
   font-size:11.5px;color:#42536e;cursor:pointer;transition:.13s;display:inline-flex;align-items:center;text-decoration:none;

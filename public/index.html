@@ -289,6 +289,33 @@
   </div>
 </div>
 
+<div id="statusModal" class="modal hidden">
+  <div class="modal-mask" data-dclose></div>
+  <div class="modal-card" style="max-width:400px">
+    <div class="modal-head">
+      <div>
+        <h3>更改使用状态</h3>
+        <p id="stSub">选择新的使用状态，保存后立即生效</p>
+      </div>
+      <button class="icon-btn" data-dclose title="关闭">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label>使用状态</label><select id="st-sel"></select></div>
+      <label id="st-batch-row" class="hidden" style="display:flex;align-items:center;gap:8px;font-size:13px;color:#42536e;cursor:pointer;margin:2px 0 4px">
+        <input type="checkbox" id="st-batch" style="width:15px;height:15px">
+        <span>同时应用到已勾选的 <b id="st-batch-n" style="color:var(--primary)">0</b> 台设备</span>
+      </label>
+      <div id="stErr" class="form-err"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-dclose>取消</button>
+      <button class="btn btn-primary" id="stSave">保存</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <script src="/vendor/zxing.min.js"></script>
