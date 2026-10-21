@@ -1328,10 +1328,10 @@ function deviceRow(d) {
       </div>
     </td>
     <td><span class="mono" style="font-size:12px">${esc(a.assetNo || '—')}</span></td>
-    <td style="max-width:150px"><span style="display:block;font-size:12px;color:var(--muted)" title="${esc(brandModel)}">${esc(brandModel)}</span></td>
-    <td style="max-width:110px"><span class="mono" style="font-size:11.5px;color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(serial || '')}">${esc(serial || '—')}</span></td>
+    <td style="max-width:120px"><span style="display:block;font-size:12px;color:var(--muted)" title="${esc(brandModel)}">${esc(brandModel)}</span></td>
+    <td style="max-width:96px"><span class="mono" style="font-size:11.5px;color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(serial || '')}">${esc(serial || '—')}</span></td>
     <td>${typeCls ? `<span class="dtype ${typeCls}">${esc(typeText)}</span>` : `<span style="font-size:12.5px;color:var(--muted)">${esc(typeText)}</span>`}</td>
-    <td style="max-width:300px"><span style="display:block;font-size:12px;color:var(--muted);line-height:1.5" title="${esc(cfg)}">${esc(cfg)}</span></td>
+    <td style="max-width:240px"><span style="display:block;font-size:12px;color:var(--muted);line-height:1.5" title="${esc(cfg)}">${esc(cfg)}</span></td>
     <td style="white-space:nowrap">${esc(a.department || '—')}</td>
     <td class="c-stat" style="white-space:nowrap">${d.manual
       ? '<span class="badge blue">手动录入</span>'

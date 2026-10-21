@@ -1943,3 +1943,9 @@ button.btn-primary:hover::before, a.btn-primary:hover::before, .qbtn.primary:hov
   .settings-grid{grid-template-columns:1fr}
   .settings-grid > div{display:contents}
 }
+
+/* 窄屏（≤1500px）：设备列表 13 列偏多，收紧横向内边距让操作列按钮完整可见、无需左右拖动 */
+@media (max-width:1500px){
+  table thead th{padding-left:4px;padding-right:4px}
+  table tbody td{padding-left:4px;padding-right:4px}
+}
