@@ -4,7 +4,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   const browser = await puppeteer.launch({
-    executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    executablePath: require('./lib/chrome'),
     headless: 'new',
     args: ['--no-sandbox', '--window-size=1500,950', '--force-device-scale-factor=1'],
     defaultViewport: { width: 1500, height: 950 },

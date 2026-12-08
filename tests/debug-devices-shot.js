@@ -1,6 +1,6 @@
 /* 调试：截图查看设备列表页实际渲染 */
 const puppeteer = require('puppeteer-core');
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = require('./lib/chrome');
 const BASE = 'http://192.168.188.112:8899';
 
 (async () => {

@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const SRC = path.resolve(__dirname, '..');
-const DST = path.resolve(SRC, '..', 'v41test');
+const DST = path.join(SRC, 'v41test');
 const PORT = 8896;
 const TEST_PWD = 'test1234';
 

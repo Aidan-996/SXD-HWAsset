@@ -20,6 +20,8 @@ const ROLES = {
  * ================================================================== */
 const PERMS = [
   { key: 'device.view', group: '设备资产', name: '查看设备', desc: '浏览设备列表与硬件详情（所有角色默认拥有）' },
+  { key: 'stocktake.manage', group: '设备资产', name: '扫码盘点', desc: '创建盘点任务、扫码盘点、完成盘点' },
+  { key: 'stocktake.delete', group: '设备资产', name: '删除盘点任务', desc: '删除已结束或建错的盘点任务' },
   { key: 'device.create', group: '设备资产', name: '新增电脑', desc: '手工登记新电脑 / 新增资产台账' },
   { key: 'device.edit', group: '设备资产', name: '编辑资产信息', desc: '修改使用人、部门、位置、状态、采购价等' },
   { key: 'device.delete', group: '设备资产', name: '删除电脑', desc: '从台账中删除设备，操作不可撤销' },
@@ -53,6 +55,7 @@ const PERMS = [
   { key: 'user.manage', group: '监控与审计', name: '用户与权限管理', desc: '添加账号、分配角色、授予或收回权限' },
   { key: 'settings.edit', group: '监控与审计', name: '系统设置', desc: '修改系统名称、单位信息、采集密钥等' },
   { key: 'data.export', group: '监控与审计', name: '导出数据', desc: '导出日志、盘点、耗材、预算等数据' },
+  { key: 'budget.edit', group: '监控与审计', name: '编辑年度预算', desc: '维护资产与耗材的年度预算金额' },
 ];
 
 const PERM_KEYS = PERMS.map((p) => p.key);
@@ -64,6 +67,7 @@ const ROLE_PERMS = {
   admin: PERM_KEYS.slice(),
   operator: [
     'device.view', 'device.edit', 'device.transfer', 'device.qr', 'device.import', 'device.export',
+    'stocktake.manage', 'stocktake.delete',
     'form.create', 'form.sign', 'form.return', 'form.void',
     'repair.view', 'repair.create',
     'data.export',

@@ -134,7 +134,7 @@ function req(pathname, method, body, cookie) {
 
   /* ---- UI 层 ---- */
   const browser = await puppeteer.launch({
-    executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    executablePath: require('./lib/chrome'),
     headless: 'new', args: ['--no-sandbox', '--window-size=1440,940'],
   });
   const page = await browser.newPage();

@@ -5,7 +5,7 @@ const BASE = 'http://127.0.0.1:8899';
 
 (async () => {
   const browser = await puppeteer.launch({
-    executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    executablePath: require('./lib/chrome'),
     headless: true, args: ['--no-sandbox', '--lang=zh-CN'],
   });
   const page = await browser.newPage();

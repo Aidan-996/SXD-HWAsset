@@ -3,7 +3,7 @@ const puppeteer = require('puppeteer-core');
 const path = require('path');
 const fs = require('fs');
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = require('./lib/chrome');
 const BASE = 'http://127.0.0.1:8899';
 const SHOTS = path.join(__dirname, '..', 'shots');
 const user = process.argv[2] || 'sbx1';

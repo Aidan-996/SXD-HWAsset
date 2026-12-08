@@ -1,7 +1,7 @@
 /* 远程协助优化后的实际体验测试：统计真实到达客户端的帧数与间隔 */
 const puppeteer = require('puppeteer-core');
 const path = require('path');
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = require('./lib/chrome');
 const BASE = 'http://127.0.0.1:8899';
 const HOST = process.argv[2] || 'DESKTOP-Q99SCBI';
 const wait = (ms) => new Promise(r => setTimeout(r, ms));

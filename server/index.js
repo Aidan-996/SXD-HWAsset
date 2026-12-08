@@ -22,8 +22,36 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 /* ---------------------------- 配置 ---------------------------- */
 const CONFIG_FILE = path.join(ROOT, 'config.json');
 const config = { port: 8899, password: 'admin123', agentToken: '', title: '苏州首鑫达网络科技有限公司IT电脑硬件资产管理系统' };
+
+/* 配置文件统一走这里写：临时文件 + rename 原子落盘，并保留上一份 .bak。
+ * 以前是直接 writeFileSync，断电/强杀正好落在写一半时会留下半个 JSON；
+ * 下次启动解析失败就静默回落到默认密码并重新生成 agentToken，导致全公司采集端 403。 */
+function saveConfigFile() {
+  const tmp = CONFIG_FILE + '.tmp';
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(config, null, 2), 'utf8');
+    try { if (fs.existsSync(CONFIG_FILE)) fs.copyFileSync(CONFIG_FILE, CONFIG_FILE + '.bak'); } catch (_) {}
+    fs.renameSync(tmp, CONFIG_FILE);
+    return true;
+  } catch (e) {
+    console.error('[config] 写入 config.json 失败：' + e.message);
+    return false;
+  }
+}
+
 if (fs.existsSync(CONFIG_FILE)) {
-  try { Object.assign(config, JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))); } catch (_) {}
+  try {
+    Object.assign(config, JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')));
+  } catch (e) {
+    console.error('[config] config.json 解析失败：' + e.message + '，尝试从 .bak 恢复');
+    try { fs.copyFileSync(CONFIG_FILE, CONFIG_FILE + '.broken-' + Date.now()); } catch (_) {}
+    try {
+      Object.assign(config, JSON.parse(fs.readFileSync(CONFIG_FILE + '.bak', 'utf8')));
+      console.error('[config] 已从 config.json.bak 恢复配置');
+    } catch (_) {
+      console.error('[config] .bak 也不可用，本次使用默认配置；采集端密钥会重新生成，需同步更新采集端');
+    }
+  }
 }
 
 /* ---------------------- 存储路径（可在设置里自定义） ----------------------
@@ -47,7 +75,7 @@ for (const d of [DATA_DIR, LOGS_DIR, SCREENS_DIR, ACTIVITY_DIR]) {
 let configDirty = false;
 if (!config.agentToken) { config.agentToken = crypto.randomBytes(16).toString('hex'); configDirty = true; }
 if (configDirty || !fs.existsSync(CONFIG_FILE)) {
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
+  saveConfigFile();
 }
 
 const store = new Store(DATA_DIR);
@@ -120,7 +148,12 @@ function parseCookies(header) {
   const out = {};
   (header || '').split(';').forEach((p) => {
     const i = p.indexOf('=');
-    if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim());
+    if (i <= 0) return;
+    const raw = p.slice(i + 1).trim();
+    let v = raw;
+    // 畸形的百分号转义（例如被中间设备改写过的 Cookie）不能让整个请求 500
+    try { v = decodeURIComponent(raw); } catch (_) { v = raw; }
+    out[p.slice(0, i).trim()] = v;
   });
   return out;
 }
@@ -236,8 +269,18 @@ function loginLocked(ip) {
   const r = loginFails.get(ip);
   if (!r) return 0;
   if (r.until && r.until > Date.now()) return r.until - Date.now();
+  // 锁定期已过：计数归零重新开始，否则之后再错一次会立刻又锁 5 分钟（旧计数一直留在记录里）
+  if (r.until) { r.count = 0; r.until = 0; }
   return 0;
 }
+
+/* 定期清掉过期记录，避免服务长期运行后 loginFails 只增不减 */
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, r] of loginFails) {
+    if (!r || (!r.until && !r.count) || (r.until && r.until < now)) loginFails.delete(ip);
+  }
+}, 10 * 60 * 1000).unref?.();
 
 /* ---------------------------- 应用 ---------------------------- */
 const app = express();
@@ -253,6 +296,11 @@ app.post('/api/report', (req, res) => {
   }
   try {
     const body = req.body || {};
+    const reportId = String(body.id || '').trim();
+    // 设备 ID 会直接当对象键用，必须限定字符集与长度（心跳接口本来就有同样的校验）
+    if (!/^[A-Za-z0-9_\-]{1,64}$/.test(reportId)) {
+      return res.status(400).json({ ok: false, error: '设备标识不合法' });
+    }
     const { device, isNew } = store.upsert(body);
 
     // 采集端安装时录入的部门与使用人：仅在资料为空时写入，绝不覆盖管理员手工修改
@@ -477,7 +525,10 @@ app.get('/api/devices', requireAuth, (req, res) => {
   res.json({ ok: true, devices: list, onlineTimeout: ONLINE_TIMEOUT_MS, serverTime: Date.now() });
 });
 
-app.get('/api/devices/:id', requireAuth, (req, res) => {
+app.get('/api/devices/:id', requireAuth, (req, res, next) => {
+  // /api/devices/export 在 extras.js 里注册得比这里晚，会被 :id 抢先匹配成"设备不存在"。
+  // 这里显式放行，交给后面的导出路由处理。
+  if (req.params.id === 'export') return next();
   const dev = store.get(req.params.id);
   if (!dev) return res.status(404).json({ ok: false, error: '设备不存在' });
   // 扫码免登录令牌等同于该设备资料卡的查看密码，只给有二维码权限的人
@@ -1062,7 +1113,7 @@ app.post('/api/options', requirePerm('settings.edit'), (req, res) => {
     if (config[key].length >= 60) return res.status(400).json({ ok: false, error: '自定义选项最多 60 个' });
     config[key].push(value);
   }
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+  saveConfigFile();
   audit(req, 'settings_update', { type: 'settings', name: '选项管理' },
     (b.action === 'remove' ? '删除' : '新增') + ({ type: '分类', status: '状态', dept: '部门', location: '使用位置' }[b.kind]) + '：' + value);
   res.json({ ok: true, options: mergedOptions() });
@@ -1086,7 +1137,7 @@ app.post('/api/locations/rename', requirePerm('settings.edit'), (req, res) => {
   config.optionLocations = list.map((x) => (String(x).trim() === from ? to : x)).filter((x, i, a) => a.indexOf(x) === i);
   if (!config.optionLocations.includes(to)) config.optionLocations.push(to);
   if (n) store.save();
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+  saveConfigFile();
   audit(req, 'settings_update', { type: 'settings', name: '使用位置' }, '重命名位置：' + from + ' → ' + to + '（' + n + ' 台设备）');
   res.json({ ok: true, updated: n, options: mergedOptions() });
 });
@@ -1190,7 +1241,7 @@ app.post('/api/settings', requirePerm('settings.edit'), (req, res) => {
     }
     changed.push('硬件温度告警阈值');
   }
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+  saveConfigFile();
   audit(req, 'settings_update', { type: 'settings', name: '系统设置' }, '更新：' + (changed.join('、') || '无变更'));
   res.json({ ok: true, title: config.title });
 });
@@ -1198,7 +1249,7 @@ app.post('/api/settings', requirePerm('settings.edit'), (req, res) => {
 /* 兼容旧接口 */
 app.post('/api/settings/title', requirePerm('settings.edit'), (req, res) => {
   const title = String((req.body || {}).title || '').trim().slice(0, 60);
-  if (title) { config.title = title; fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2)); }
+  if (title) { config.title = title; saveConfigFile(); }
   audit(req, 'settings_update', { type: 'settings', name: '系统名称' }, '改为：' + title);
   res.json({ ok: true, title: config.title });});
 
@@ -1233,12 +1284,12 @@ require('./printers')({
 
 /* ---------------------- 数据备份与恢复（每日自动 + 手动 + 一键恢复） ---------------------- */
 require('./backup')({
-  app, config, requirePerm, audit, ROOT, dirs: DIRS,
+  app, config, requirePerm, audit, ROOT, dirs: DIRS, saveConfig: saveConfigFile,
 });
 
 /* ---------------------- 远程协助（实时桌面 + 远程控制） ---------------------- */
 require('./remote')({
-  app, config, store, requirePerm, audit, broadcast, hasPerm, ROOT, dirs: DIRS,
+  app, config, store, requirePerm, audit, broadcast, hasPerm, ROOT, dirs: DIRS, saveConfig: saveConfigFile,
 });
 
 /* ---------------------- 维修 / 保养记录（手机端登记，时间自动取服务器当前时间） ---------------------- */
@@ -1301,7 +1352,7 @@ app.post('/api/settings/storage', requirePerm('settings.edit'), async (req, res)
   }
 
   config.storage = next;
-  try { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8'); }
+  try { saveConfigFile(); }
   catch (e) { return res.status(500).json({ ok: false, error: '保存配置失败：' + e.message }); }
   audit(req, 'storage_update', { type: 'settings', name: '存储路径' },
     '数据=' + effData + '；日志=' + effLogs + '；截图=' + effScreens + (b.migrate ? '（已迁移）' : ''));
@@ -1710,7 +1761,7 @@ const onListening = () => {
   console.log('  ------------------------------------------');
   console.log('  本机访问 : http://localhost:' + PORT);
   ips.forEach((ip) => console.log('  局域网   : http://' + ip + ':' + PORT + '   (手机连同一 WiFi 即可)'));
-  console.log('  登录密码 : ' + (config.password || '（未设置，免登录）'));
+  console.log('  初始/重置密码 : ' + (config.password || '（未设置）') + '   ← 改过密码后这里仍是旧值，以实际登录为准');
   console.log('  采集密钥 : ' + config.agentToken);
   console.log('  数据文件 : ' + path.join(DATA_DIR, 'devices.json'));
   console.log('');

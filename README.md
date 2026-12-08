@@ -19,7 +19,7 @@
 - 机型识别：台式机 / 笔记本 / 一体机 / 服务器自动判定
 - **硬件变更告警**：内存、硬盘、显卡、主板、CPU 被拆换自动告警（防资产流失），支持邮件推送
 - 手动录入 / 扫码入库（扫出厂条码自动建档）/ 一键调拨换人 / 回库转闲置，流转全程留痕
-- 资产标签打印（二维码，多种规格）+ 手机扫码免登录查看；扫码盘点（已盘/未盘/盘盈）
+- 资产标签打印（二维码，多种规格）+ 手机扫码免登录查看；扫码盘点（接口已就绪，页面入口规划中）
 
 **监控与运维**
 - 5 分钟心跳，离线自动判定；CPU/内存/硬盘/显卡占用、网络速率、30 分钟趋势图
@@ -34,7 +34,7 @@
 
 **流程与权限**
 - 领用 / 借用单据：电子签名或打印签字，生效自动更新使用人
-- 多用户 + 29 个细粒度权限点（管理员可对单账号授权/收回，即时生效）
+- 多用户 + 32 个细粒度权限点（管理员可对单账号授权/收回，即时生效；含扫码盘点、年度预算）
 - 操作日志全程留痕，可筛选导出 CSV；每日自动备份 + 一键恢复
 
 ## 快速开始
@@ -98,7 +98,20 @@ hwasset/
 | thermal.* | 温度告警阈值（CPU/显卡/内存/硬盘/主板）与邮件开关 |
 | smtp.* | 告警邮箱（QQ 企业邮箱等 SMTP + 授权码） |
 
-运行数据全部在 `data/` 目录（devices.json、aux.json、signs/），备份整个目录即可；设置页内置每日 02:00 自动备份（保留 14 份，可调）与一键恢复。
+运行数据全部在 `data/` 目录（devices.json、aux.json、signs/）；设置页内置每日 02:00 自动备份（保留 14 份，可调）与一键恢复。备份内容为 `data/*.json`、`data/signs/`（单据签名图片）与 `config.json`，**不含屏幕截图**。`config.json` 采用临时文件 + rename 原子写入，并保留 `config.json.bak`；若文件损坏，启动时会自动从备份恢复，不会重新生成采集密钥。
+
+## 测试与回归
+
+```bash
+npm install
+
+npm run test:smoke                                   # 建隔离实例(8897) + 55 项核心回归
+node tests/prep-v41-build.js                         # 建安全回归实例(8896)
+node tests/run-security-check.js                     # 11 项安全回归
+BASE=http://127.0.0.1:8899 ADMIN_PWD=<管理员密码> node tests/smoke-all.js   # 页面冒烟
+```
+
+测试依赖本机 Chrome，可用 `CHROME_PATH` 指定浏览器路径；实例地址/端口支持 `BASE`、`TEST_BASE`、`TEST_HOST`/`TEST_PORT` 环境变量，Windows / macOS / Linux 均可运行。测试实例与截图产物已在 `.gitignore` 中。
 
 ## 服务托管（Windows 计划任务）
 
@@ -112,6 +125,45 @@ Start-ScheduledTask  -TaskName HWAssetServer   # 立即启动
 Get-NetTCPConnection -LocalPort 8899 -State Listen
 ```
 
+## 服务托管（Linux · systemd）
+
+```ini
+[Unit]
+Description=SXD HWAsset Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hwasset
+Group=hwasset
+WorkingDirectory=/opt/hwasset
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+useradd -r -s /sbin/nologin hwasset
+chown -R hwasset:hwasset /opt/hwasset
+systemctl daemon-reload && systemctl enable --now hwasset
+firewall-cmd --permanent --add-port=8899/tcp && firewall-cmd --reload   # firewalld
+journalctl -u hwasset -f                                               # 运行日志
+```
+
+升级时只替换 `server/`、`public/` 与依赖，不要覆盖 `config.json` 和 `data/`。
+
+## 已知限制
+
+- **扫码盘点 / 年度预算**：后端接口与权限点已就绪，页面入口尚未提供（可先用 API，或后续补页面）。
+- **屏幕监控**：截图按 5–3600 秒间隔上传，最快约 10 秒一帧（客户端 10 秒下限 + 服务端 5 秒限速），属准实时；需要真实时画面请用「远程协助」。
+- **锁屏/未登录**：采集端运行在交互式登录会话中，锁屏、未登录或 UAC 安全桌面下截图为黑屏。
+- **截图不备份**：自动备份只含数据 JSON、签名单据与配置；截图按保留期（默认 7 天）自动清理，10 GB 磁盘建议保留 2–3 天或把间隔调到 30–60 秒。
+- **纯 HTTP**：对外访问请套 HTTPS 反向代理，并设置 `TRUST_PROXY=1`，否则登录失败限流会把所有客户端识别为同一 IP。
+
 ## 常见问题
 
 **网页打不开？** 看 `logs\server.log` 与 `logs\watchdog.log`；执行 `Start-ScheduledTask -TaskName HWAssetServer` 即可恢复。
@@ -122,8 +174,20 @@ Get-NetTCPConnection -LocalPort 8899 -State Listen
 
 **忘记 admin 密码？** 停止服务，删除 `data/aux.json` 中 admin 那条用户记录后重启，系统会用 config.json 的 password 重建。
 
+## 更新记录
+
+**2026-12 维护包（功能与数据结构兼容，无需迁移）**
+
+- 修复设备清单导出返回「设备不存在」：`/api/devices/export` 被设备详情路由抢占
+- 补齐扫码盘点 / 年度预算权限点（权限点总数 29 → 32），资产管理员默认具备盘点权限
+- `config.json` 改为原子写入并保留 `.bak`；损坏时自动恢复，避免误生成新采集密钥导致全员离线
+- 自动备份纳入 `data/signs/`，一键恢复时同步还原签名单据
+- 采集端上报增加设备 ID 校验，杜绝 `__proto__` 等特殊键污染数据文件
+- 远程协助保存设置时不再把未提交的帧率重置为默认值；畸形 Cookie、登录锁定计数加固
+- 测试链路去除 Windows 硬编码，支持 `CHROME_PATH` / `BASE` 等环境变量，可在 macOS/Linux 复现
+
 ## 安全建议
 
 - 上线后立即修改 admin 初始密码，为每个使用人建独立账号（操作留痕可追责）
 - 不要把 8899 直接暴露公网；外网访问请套 HTTPS 反向代理
-- `config.json` 含密钥与邮箱授权码，已列入 .gitignore，切勿提交到仓库
+- `config.json` 含密钥与邮箱授权码，已列入 .gitignore，切勿提交到仓库；同目录的 `config.json.bak`、`config.json.broken-*` 同样含敏感信息，拷贝/迁移后注意文件权限

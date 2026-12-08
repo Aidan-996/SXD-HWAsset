@@ -6,7 +6,7 @@ const { spawn } = require('child_process');
 
 const BASE = 'http://127.0.0.1:8897';
 const INST = path.resolve(__dirname, '..', 'v42test');
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = require('./lib/chrome');
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 function req(p, opts = {}) {
   return new Promise((res, rej) => {

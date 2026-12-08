@@ -1,6 +1,6 @@
 /* 验证失焦/结束时补发按键抬起：按住 Alt -> 触发 blur -> 应发出 Alt keyup */
 const puppeteer = require('puppeteer-core');
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = require('./lib/chrome');
 const BASE = 'http://127.0.0.1:8899';
 const HOST = process.argv[2] || 'DESKTOP-Q99SCBI';
 const wait = (ms) => new Promise(r => setTimeout(r, ms));

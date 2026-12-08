@@ -4,10 +4,11 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const BASE = 'http://127.0.0.1:8896';
-const ROOT = path.join(__dirname, '..', '..', 'v41test');
+const BASE = process.env.TEST_BASE || 'http://127.0.0.1:8896';
+// 隔离实例建在本仓库根目录（prep-v41-build.js 生成），不再假设旧的 hwasset/ 嵌套目录结构
+const ROOT = process.env.V41_ROOT || path.join(__dirname, '..', 'v41test');
 const TOKEN = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8')).agentToken;
-const ADMIN_PWD = 'test1234';
+const ADMIN_PWD = process.env.TEST_ADMIN_PWD || 'test1234';
 
 function req(method, p, body, cookie) {
   return new Promise((resolve, reject) => {

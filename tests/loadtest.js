@@ -4,8 +4,13 @@
    统计延迟分布与服务端内存占用 */
 const http = require('http');
 
-const BASE = { host: '192.168.188.112', port: 8899, path: '/api/report' };
-const TOKEN = 'da0e23b54e45662eae9e2d41a73c57c6';
+const BASE = {
+  host: process.env.TEST_HOST || '127.0.0.1',
+  port: Number(process.env.TEST_PORT) || 8899,
+  path: '/api/report',
+};
+// 默认值仅用于本地；对正式服务器压测请传 AGENT_TOKEN=<服务端 config.json 里的 agentToken>
+const TOKEN = process.env.AGENT_TOKEN || 'da0e23b54e45662eae9e2d41a73c57c6';
 const N = 300;
 
 function mkPayload(i, cycle) {

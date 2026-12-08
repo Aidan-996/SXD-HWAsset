@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const file = path.join(__dirname, '..', '..', 'v41test', 'data', 'aux.json');
+const file = path.join(__dirname, '..', 'v41test', 'data', 'aux.json');
 const db = JSON.parse(fs.readFileSync(file, 'utf8'));
 const admin = (db.users || []).find((u) => u.username === 'admin');
 const salt = crypto.randomBytes(8).toString('hex');

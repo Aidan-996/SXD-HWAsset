@@ -1,6 +1,6 @@
 /* 抓取远程协助里"双击"实际发给采集端的输入事件 */
 const puppeteer = require('puppeteer-core');
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = require('./lib/chrome');
 const BASE = 'http://127.0.0.1:8899';
 const HOST = process.argv[2] || 'DESKTOP-Q99SCBI';
 const wait = (ms) => new Promise(r => setTimeout(r, ms));

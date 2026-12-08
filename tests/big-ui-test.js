@@ -16,7 +16,7 @@ async function login(page) {
 
 (async () => {
   const browser = await puppeteer.launch({
-    executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    executablePath: require('./lib/chrome'),
     headless: true, args: ['--no-sandbox'],
   });
   const page = await browser.newPage();

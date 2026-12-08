@@ -1,7 +1,7 @@
 const puppeteer = require('puppeteer-core');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-sandbox'] });
+  const browser = await puppeteer.launch({ executablePath: require('./lib/chrome'), headless: true, args: ['--no-sandbox'] });
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   await page.goto('http://192.168.188.112:8899/', { waitUntil: 'networkidle2' });

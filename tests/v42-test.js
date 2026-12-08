@@ -10,7 +10,7 @@ const http = require('http');
 const { spawn } = require('child_process');
 
 const BASE = 'http://127.0.0.1:8897';
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = require('./lib/chrome');
 const INST = path.resolve(__dirname, '..', 'v42test');
 const SHOTS = path.join(__dirname, 'shots');
 const DEV_ID = 'mtdev0001';

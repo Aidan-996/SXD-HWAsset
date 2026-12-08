@@ -8,7 +8,7 @@ const path = require('path');
 const http = require('http');
 
 const BASE = 'http://127.0.0.1:8896';
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = require('./lib/chrome');
 const AGENT_ID = 'e2eagent01';
 const SANDBOX = path.join(__dirname, '..', '..', 'v41test', 'sandbox');
 const TOKEN = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'v41test', 'config.json'), 'utf8')).agentToken;

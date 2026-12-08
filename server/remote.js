@@ -583,18 +583,19 @@ module.exports = function mountRemote(ctx) {
       if (!Number.isFinite(n)) return def;
       return Math.max(min, Math.min(max, Math.round(n)));
     };
+    /* 未传的字段沿用当前生效值。以前 fps 默认写死 5、上限 10，与 cfg() 的默认 12 不一致，
+       只改画质不传 fps 会把帧率悄悄降下来。 */
+    const cur = cfg();
     config.remote = {
       enabled: b.enabled !== false,
-      maxWidth: num(b.maxWidth, 1600, 640, 3840),
-      quality: num(b.quality, 58, 30, 90),
-      fps: num(b.fps, 5, 1, 10),
-      timeoutSec: num(b.timeoutSec, 45, 20, 600),
+      maxWidth: num(b.maxWidth, cur.maxWidth, 640, 3840),
+      quality: num(b.quality, cur.quality, 30, 90),
+      fps: num(b.fps, cur.fps, 1, 20),
+      timeoutSec: num(b.timeoutSec, cur.timeoutSec, 20, 600),
     };
     try {
-      const fs = require('fs');
-      const path = require('path');
-      const file = path.join(ctx.ROOT || path.resolve(__dirname, '..'), 'config.json');
-      fs.writeFileSync(file, JSON.stringify(config, null, 2), 'utf8');
+      if (ctx.saveConfig) ctx.saveConfig();
+      else fs.writeFileSync(path.join(ctx.ROOT || path.resolve(__dirname, '..'), 'config.json'), JSON.stringify(config, null, 2), 'utf8');
     } catch (_) {}
     audit(req, 'settings_update', { type: 'settings', name: '远程协助' },
       '画质 ' + config.remote.maxWidth + 'px / ' + config.remote.quality + '% / ' + config.remote.fps + 'fps');

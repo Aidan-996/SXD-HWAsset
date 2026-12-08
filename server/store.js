@@ -12,7 +12,8 @@ const ONLINE_TIMEOUT_MS = 360000; // 5 分钟心跳 + 1 分钟宽限，超过即
 class Store {
   constructor(dataDir) {
     this.file = path.join(dataDir, 'devices.json');
-    this.data = { devices: {} };
+    // 无原型对象：设备 ID 是外部输入且直接当键用，普通 {} 上写 "__proto__" 会变成改原型而不是加属性
+    this.data = { devices: Object.create(null) };
     this.history = new Map();   // id -> [{t, cpu, mem, disks}]
     this._timer = null;
     this.load();
@@ -22,7 +23,12 @@ class Store {
     try {
       if (fs.existsSync(this.file)) {
         const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-        if (raw && typeof raw === 'object' && raw.devices) this.data = raw;
+        if (raw && typeof raw === 'object' && raw.devices) {
+          const devs = Object.create(null);
+          for (const k of Object.keys(raw.devices)) devs[k] = raw.devices[k];
+          this.data = raw;
+          this.data.devices = devs;
+        }
       }
     } catch (e) {
       console.error('[store] 读取数据文件失败，使用空库:', e.message);
@@ -59,16 +65,19 @@ class Store {
   }
 
   get(id) {
-    return this.data.devices[id] || null;
+    const key = String(id || '');
+    return Object.prototype.hasOwnProperty.call(this.data.devices, key) ? this.data.devices[key] : null;
   }
 
   /** 采集端上报：硬件清单覆盖更新，资产信息（使用人/部门等）保留人工填写优先 */
   upsert(report) {
     const now = Date.now();
     const id = String(report.id || '').trim();
-    if (!id) throw new Error('缺少设备唯一标识 id');
+    if (!/^[A-Za-z0-9_\-]{1,64}$/.test(id)) throw new Error('设备唯一标识 id 不合法');
 
-    let dev = this.data.devices[id];
+    // 必须用 hasOwnProperty：直接 devices[id] 在 id 为 __proto__ / constructor 时会取到原型对象，
+    // 后续赋值就变成了污染 Object.prototype（设备也不会出现在列表里，排查极其困难）。
+    let dev = Object.prototype.hasOwnProperty.call(this.data.devices, id) ? this.data.devices[id] : null;
     const isNew = !dev;
     if (isNew) {
       dev = {

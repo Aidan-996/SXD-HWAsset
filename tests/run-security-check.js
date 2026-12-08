@@ -5,7 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 
-const DST = path.resolve(__dirname, '..', '..', 'v41test');
+// 隔离实例在仓库根目录（prep-v41-build.js 生成），不是上一级
+const DST = path.join(__dirname, '..', 'v41test');
 const TOKEN = JSON.parse(fs.readFileSync(path.join(DST, 'config.json'), 'utf8')).agentToken;
 
 function post(p, body, token) {

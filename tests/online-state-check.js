@@ -1,8 +1,8 @@
 /* 校验：设备列表与屏幕监控的在线状态是否与服务端一致 */
 const puppeteer = require('puppeteer-core');
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const BASE = 'http://192.168.188.112:8899';
+const CHROME = require('./lib/chrome');
+const BASE = process.env.BASE || 'http://127.0.0.1:8899';
 
 (async () => {
   const browser = await puppeteer.launch({

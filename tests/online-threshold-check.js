@@ -1,6 +1,6 @@
 /* 验证前端在线阈值：模拟不同 lastSeen 分布，确认判定与服务端口径一致（6 分钟） */
 const puppeteer = require('puppeteer-core');
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = require('./lib/chrome');
 const BASE = 'http://192.168.188.112:8899';
 
 (async () => {

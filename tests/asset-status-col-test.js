@@ -2,8 +2,8 @@
 /* 验证：设备列表新增「使用状态」列 + 操作列「状态」按钮可直接改使用状态 */
 const puppeteer = require('puppeteer-core');
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const BASE = 'http://192.168.188.112:8899';
+const CHROME = require('./lib/chrome');
+const BASE = process.env.BASE || 'http://127.0.0.1:8899';
 const PWD = process.env.ADMIN_PWD || 'Hh12345678.';
 const results = [];
 const ok = (n, c, e) => { results.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n + (e ? '  [' + e + ']' : '')); };

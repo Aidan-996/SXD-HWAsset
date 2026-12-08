@@ -45,11 +45,15 @@ $errs.Count   # 必须 0
 ## 四、提交前必跑的测试（全绿才能合入 main）
 
 ```bash
-node tests/v42-test.js              # 55 项核心回归（自动起隔离实例 8897）
-node tests/asset-status-col-test.js # 使用状态列 10 项
-ADMIN_PWD=<管理员密码> node tests/smoke-all.js   # 11 个页面冒烟
-node tests/online-state-check.js    # 在线状态一致性
+npm run test:smoke                  # v42-prep 建隔离实例(8897) + 55 项核心回归
+node tests/prep-v41-build.js        # 建安全回归实例(8896)
+node tests/run-security-check.js    # 11 项安全回归（自动起实例 + mock 上报）
+BASE=http://127.0.0.1:8899 ADMIN_PWD=<管理员密码> node tests/smoke-all.js  # 11 个页面冒烟
+BASE=http://127.0.0.1:8899 node tests/asset-status-col-test.js            # 使用状态列 10 项
+BASE=http://127.0.0.1:8899 node tests/online-state-check.js               # 在线状态一致性
 ```
+
+测试依赖 `puppeteer-core` 与本机 Chrome，浏览器路径可用 `CHROME_PATH` 指定；测试实例端口/地址已支持环境变量，不再写死 Windows 路径和内网 IP。
 
 注意：`smoke-all.js` 的管理员密码用环境变量 `ADMIN_PWD` 传入，**不要把密码写进代码或文档**。
 

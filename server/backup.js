@@ -1,7 +1,8 @@
 'use strict';
 /**
  * 数据备份与恢复
- * - 每天定时把 data 下的 JSON 与 config.json 复制到备份目录（不打包，直接可读、可直接恢复）
+ * - 每天定时把 data 下的 JSON、签名单据 PNG（data/signs）与 config.json 复制到备份目录
+ *   （不打包，直接可读、可直接恢复）
  * - 保留最近 N 份，自动清理更早的
  * - 支持手动立即备份、从任意一份备份恢复（恢复前会先自动备份当前数据）
  */
@@ -9,14 +10,17 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = function mountBackup(ctx) {
-  const { app, config, requirePerm, audit, ROOT, dirs } = ctx;
+  const { app, config, requirePerm, audit, ROOT, dirs, saveConfig } = ctx;
   const DATA_DIR = dirs.data;
   const CONFIG_FILE = path.join(ROOT, 'config.json');
 
   const DEFAULTS = { enabled: true, dir: '', time: '02:00', keep: 14 };
   const cfg = () => Object.assign({}, DEFAULTS, config.backup || {});
   const saveCfg = () => {
-    try { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8'); } catch (_) {}
+    try {
+      if (saveConfig) saveConfig();
+      else fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
+    } catch (_) {}
   };
 
   function backupRoot() {
@@ -47,6 +51,21 @@ module.exports = function mountBackup(ctx) {
     return total;
   }
 
+  /* 递归复制目录，返回复制的文件数（用于签名图片这类非 JSON 数据） */
+  function copyDirInto(src, dest) {
+    let n = 0;
+    try {
+      fs.mkdirSync(dest, { recursive: true });
+      for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+        const s = path.join(src, e.name);
+        const d = path.join(dest, e.name);
+        if (e.isDirectory()) n += copyDirInto(s, d);
+        else if (e.isFile()) { try { fs.copyFileSync(s, d); n += 1; } catch (_) {} }
+      }
+    } catch (_) {}
+    return n;
+  }
+
   /* --------------------------- 执行备份 --------------------------- */
   function runBackup(trigger) {
     const root = backupRoot();
@@ -67,6 +86,13 @@ module.exports = function mountBackup(ctx) {
       } catch (_) {}
     }
     try { fs.copyFileSync(CONFIG_FILE, path.join(dest, 'config.json')); bytes += fs.statSync(CONFIG_FILE).size; } catch (_) {}
+    /* 签名单据的 PNG 不在 *.json 里：漏掉它，恢复后已签字的单据会变成"有记录、无签名"。
+       截图体积大且可按保留期清理，不纳入备份。 */
+    const signsDir = path.join(DATA_DIR, 'signs');
+    if (fs.existsSync(signsDir)) {
+      files += copyDirInto(signsDir, path.join(dest, 'data', 'signs'));
+      bytes += dirSize(signsDir);
+    }
 
     const meta = { name, at: Date.now(), trigger: trigger || 'manual', files, bytes, version: config.version || '' };
     fs.writeFileSync(path.join(dest, 'meta.json'), JSON.stringify(meta, null, 2), 'utf8');
@@ -205,6 +231,8 @@ module.exports = function mountBackup(ctx) {
           fs.copyFileSync(path.join(dataSrc, f), path.join(DATA_DIR, f));
           n += 1;
         }
+        const signsSrc = path.join(dataSrc, 'signs');
+        if (fs.existsSync(signsSrc)) n += copyDirInto(signsSrc, path.join(DATA_DIR, 'signs'));
       }
       audit(req, 'backup_restore', { type: 'settings', name: '数据备份' }, '恢复备份：' + name + '（' + n + ' 个文件）');
       res.json({ ok: true, restored: n, needRestart: true });
