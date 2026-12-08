@@ -10,7 +10,7 @@ rem  静默安装（批量部署用）：
 rem      install.bat "" "" 部门 姓名 [资产编号] [位置]
 rem      第 1、2 个参数留空即使用内置服务器与密钥
 rem ============================================================
-set "DEFAULT_SERVER=http://192.168.1.220:8899"
+set "DEFAULT_SERVER=http://192.168.100.25:8899"
 set "DEFAULT_TOKEN=da0e23b54e45662eae9e2d41a73c57c6"
 
 set "SERVER=%~1"

@@ -144,6 +144,27 @@ function fmtTime(ts) {
 /* ---------------------------- 会话与权限 ---------------------------- */
 const SESSION_TTL = 1000 * 60 * 60 * 24 * 7;
 
+/* 前端路由 → 权限点的唯一映射：前端不再自己硬编码权限键，统一从 /api/session 下发。
+   新增页面时只改这里（以及 auxdata.js 的 PERMS），前端无需同步改字符串。 */
+const ROUTE_PERMS = {
+  stockin: 'device.import',
+  stocktakes: 'stocktake.manage',
+  stocktake: 'stocktake.manage',
+  consumables: 'printer.view',
+  forms: 'form.create', form: 'form.create', formlist: 'form.create',
+  logs: 'log.view',
+  users: 'user.manage',
+  screens: 'monitor.view', screen: 'monitor.view',
+  remote: 'remote.view',
+  activity: 'monitor.activity',
+  alerts: 'alert.view', thermal: 'alert.view',
+  settings: 'settings.edit',
+  locations: 'settings.edit',
+  maintain: 'repair.view',
+  cards: 'device.qr',
+  budgets: 'budget.edit',
+};
+
 function parseCookies(header) {
   const out = {};
   (header || '').split(';').forEach((p) => {
@@ -451,7 +472,7 @@ app.post('/api/login', (req, res) => {
     action: 'login', targetType: 'user', targetId: u.id, targetName: u.username,
     detail: '登录成功', ip, ua: req.headers['user-agent'] || '',
   });
-  res.json({ ok: true, user: publicUser(u), token: u.role === 'admin' ? config.agentToken : undefined });
+  res.json({ ok: true, user: publicUser(u), routePerms: ROUTE_PERMS, token: u.role === 'admin' ? config.agentToken : undefined });
 });
 
 app.post('/api/logout', (req, res) => {
@@ -474,6 +495,7 @@ app.get('/api/session', (req, res) => {
     roles: Object.values(ROLES).map((r) => ({ key: r.key, name: r.name, desc: r.desc })),
     perms: PERMS,
     rolePerms: ROLE_PERMS,
+    routePerms: ROUTE_PERMS,
     version: VERSION,
   });
 });

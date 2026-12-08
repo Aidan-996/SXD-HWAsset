@@ -20,81 +20,13 @@ const state = {
   wsTimer: null,
   lastChartDraw: 0,
   renderLock: 0,
+  /* 路由 → 权限点映射，由服务端 /api/session 下发（权限键只在服务端定义） */
+  routePerms: {},
   /* 在线超时阈值（毫秒）：由服务端 /api/devices 的 onlineTimeout 下发，兜底 6 分钟 */
   onlineTimeout: 360000,
 };
 
-/* ------------------------- 工具 ------------------------- */
-function esc(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-function gb(bytes) {
-  const n = Number(bytes) || 0;
-  if (!n) return '—';
-  const g = n / 1073741824;
-  return (g >= 100 ? Math.round(g) : Math.round(g * 10) / 10) + ' GB';
-}
-function tb(bytes) {
-  const n = Number(bytes) || 0;
-  if (n < 1073741824 * 1024) return gb(n);
-  return (Math.round((n / 1099511627776) * 10) / 10) + ' TB';
-}
-function pct(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
-function timeAgo(ts) {
-  if (!ts) return '从未';
-  const d = Date.now() - ts;
-  if (d < 0) return '刚刚';
-  if (d < 10000) return '刚刚';
-  if (d < 60000) return Math.floor(d / 1000) + ' 秒前';
-  if (d < 3600000) return Math.floor(d / 60000) + ' 分钟前';
-  if (d < 86400000) return Math.floor(d / 3600000) + ' 小时前';
-  const dt = new Date(ts);
-  return `${dt.getMonth() + 1}月${dt.getDate()}日`;
-}
-function dt(ts) {
-  if (!ts) return '—';
-  const d = new Date(ts);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function uptime(sec) {
-  sec = Number(sec) || 0;
-  if (!sec) return '—';
-  const d = Math.floor(sec / 86400);
-  const h = Math.floor((sec % 86400) / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  if (d > 0) return `${d} 天 ${h} 小时`;
-  if (h > 0) return `${h} 小时 ${m} 分`;
-  return `${m} 分钟`;
-}
-function toast(msg, ms = 2200) {
-  const el = $('#toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), ms);
-}
-
-async function api(path, opts = {}) {
-  let res;
-  try {
-    res = await fetch(path, Object.assign({
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-    }, opts));
-  } catch (e) {
-    /* 网络层失败：服务端没在运行 / 断网 */
-    throw new Error('无法连接服务器，请确认服务端程序正在运行（双击「1-启动服务端」），刷新页面重试');
-  }
-  let data = null;
-  try { data = await res.json(); } catch (_) { data = { ok: false, error: '服务端返回异常' }; }
-  if (res.status === 401) { showLogin(); throw new Error('未登录'); }
-  if (!res.ok || data.ok === false) throw new Error((data && data.error) || '请求失败');
-  return data;
-}
-
+/* 通用工具（esc / gb / dt / toast 等）见 lib/util.js；api() 见 lib/api.js */
 /* ------------------------- 登录 ------------------------- */
 function showLogin() {
   $('#login').classList.remove('hidden');
@@ -111,6 +43,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
     $('#loginErr').textContent = '';
     $('#loginPwd').value = '';
     state.user = r.user;
+    if (r.routePerms) state.routePerms = r.routePerms;
     await startApp();
   } catch (err) {
     $('#loginErr').textContent = err.message === '未登录' ? '用户名或密码错误' : err.message;
@@ -153,6 +86,7 @@ async function boot() {
     if (s.ok) {
       state.user = s.user;
       state.roles = s.roles || [];
+      if (s.routePerms) state.routePerms = s.routePerms;
       await startApp();
     } else {
       showLogin();
@@ -216,6 +150,7 @@ async function syncMyPerms() {
   try {
     const s = await api('/api/session');
     if (!s || !s.ok || !s.user) return;
+    if (s.routePerms) state.routePerms = s.routePerms;
     const a = JSON.stringify((state.user && state.user.perms) || []);
     const b = JSON.stringify(s.user.perms || []);
     if (a === b && state.user && s.user.role === state.user.role) return;
@@ -228,33 +163,9 @@ async function syncMyPerms() {
 }
 
 /* 按权限点显示/隐藏导航与按钮（后端返回细粒度权限清单） */
-function rolesOf() {
-  return {
-    admin: 3,
-    operator: 2,
-    viewer: 1,
-  };
-}
-function myLevel() {
-  return state.user ? (rolesOf()[state.user.role] || 1) : 1;
-}
-function isAdmin() { return !!(state.user && state.user.role === 'admin'); }
-/** 是否拥有某个权限点，如 canPerm('device.delete') */
-function canPerm(key) {
-  if (!state.user) return false;
-  if (state.user.role === 'admin') return true;
-  return Array.isArray(state.user.perms) && state.user.perms.indexOf(key) >= 0;
-}
-/** 任意写权限（用于列表页是否需要展示操作列等通用场景） */
-function canWrite() {
-  return ['device.create', 'device.edit', 'device.delete', 'device.transfer', 'device.qr',
-    'device.import', 'form.create', 'form.sign', 'form.return', 'form.void',
-    'printer.manage'].some(canPerm);
-}
-// 只读账号：给表单控件加 disabled（保持版式，不可编辑）
-function roAttr(perm) { return canPerm(perm || 'device.edit') ? '' : 'disabled'; }
+/* 权限判断（canPerm / canWrite / roAttr 等）见 lib/perm.js */
 function routeTitle(r) {
-  return { stockin: '扫码入库', forms: '领用 / 借用单据', form: '领用 / 借用单据', logs: '操作日志', users: '用户管理', consumables: '打印机设备', screens: '屏幕监控', screen: '屏幕回放', remote: '远程协助', activity: '员工行为', thermal: '温度监控', settings: '设置', locations: '使用位置', maintain: '维修 / 保养' }[r] || '该页面';
+  return { stockin: '扫码入库', stocktakes: '扫码盘点', stocktake: '扫码盘点', budgets: '年度预算', forms: '领用 / 借用单据', form: '领用 / 借用单据', logs: '操作日志', users: '用户管理', consumables: '打印机设备', screens: '屏幕监控', screen: '屏幕回放', remote: '远程协助', activity: '员工行为', thermal: '温度监控', settings: '设置', locations: '使用位置', maintain: '维修 / 保养' }[r] || '该页面';
 }
 
 function applyRoleUI() {
@@ -452,6 +363,9 @@ function routeFromHash() {
   else if (parts[0] === 'forms' && parts[1]) state.route = { name: 'form', id: decodeURIComponent(parts[1]) };
   else if (parts[0] === 'formlist') state.route = { name: 'formlist', id: null };
   else if (parts[0] === 'forms') state.route = { name: 'forms', id: null };
+  else if (parts[0] === 'stocktakes' && parts[1]) state.route = { name: 'stocktake', id: decodeURIComponent(parts[1]) };
+  else if (parts[0] === 'stocktakes') state.route = { name: 'stocktakes', id: null };
+  else if (parts[0] === 'budgets') state.route = { name: 'budgets', id: null };
   else if (parts[0] === 'consumables') state.route = { name: 'consumables', id: null };
   else if (parts[0] === 'screens' && parts[1]) state.route = { name: 'screen', id: decodeURIComponent(parts[1]) };
   else if (parts[0] === 'screens') state.route = { name: 'screens', id: null };
@@ -500,21 +414,9 @@ function render() {
 
   const r = state.route.name;
   // ---- 路由级权限守卫（防止手动改 hash 绕过导航限制）----
-  // 路由级权限：按细粒度权限点拦截，直接改网址也进不去
-  const NEED = {
-    stockin: 'device.import',
-    consumables: 'printer.view',
-    forms: 'form.create', form: 'form.create', formlist: 'form.create',
-    logs: 'log.view', users: 'user.manage',
-    screens: 'monitor.view', screen: 'monitor.view', remote: 'remote.view',
-    activity: 'monitor.activity',
-    alerts: 'alert.view', thermal: 'alert.view',
-    settings: 'settings.edit',
-    locations: 'settings.edit',
-    maintain: 'repair.view',
-    cards: 'device.qr',
-  };
-  const need = NEED[r];
+  // 映射由服务端下发（state.routePerms），前端不再维护权限键副本。
+  // 「账号与安全」是所有登录用户都能进的，单独放行。
+  const need = (r === 'settings' && state.route.sub === 'account') ? '' : (state.routePerms || {})[r];
   if (need && !canPerm(need)) {
     // 无权限：连页面都不进入，直接退回首页（侧栏入口也已隐藏）
     if (state.route.name !== 'overview') {
@@ -534,6 +436,9 @@ function render() {
   else if (r === 'formlist') renderFormListView();
   else if (r === 'form') renderFormView(state.route.id);
   else if (r === 'consumables') renderConsumablesView();
+  else if (r === 'stocktakes') renderStocktakesView();
+  else if (r === 'stocktake') renderStocktakeView(state.route.id);
+  else if (r === 'budgets') renderBudgetsView();
   else if (r === 'screens') renderScreensView();
   else if (r === 'screen') renderScreensView(state.route.id);
   else if (r === 'remote') renderRemoteView();
@@ -1117,7 +1022,7 @@ function renderDevicesView(keepScroll) {
 
     <div class="card table-card">
       <div class="table-scroll">
-        <table>
+        <table class="dev-table">
           <thead><tr>
             <th style="width:36px"><input type="checkbox" id="selAll" ${list.length && selN === list.length ? 'checked' : ''}></th>
             <th>资产名称</th><th>资产编号</th><th>品牌 / 型号</th><th>序列号</th><th>分类</th>

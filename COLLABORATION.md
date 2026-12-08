@@ -2,15 +2,17 @@
 
 > 项目：苏州首鑫达网络科技有限公司 IT 电脑硬件资产管理系统 v5.0.0
 > 技术栈：Node.js + Express + ws（服务端） / PowerShell 2.0+ 兼容采集端 / 原生 JS 前端
-> 服务器：`http://192.168.1.220:8899`（正式）· 本机开发默认 8899
+> 服务器：`http://192.168.100.25:8899`（Rocky Linux + systemd，服务名 `hwasset`）· 旧服务器 `192.168.1.220` 仅作历史参考
+> 接口契约：`docs/API.md`（改接口/权限点必须同步更新）
 
 ## 一、仓库与目录
 
 - 仓库：`https://github.com/Aidan-996/SXD-HWAsset.git`（main 为唯一稳定分支）
-- `hwasset/server/` 服务端（Express，JSON 持久化，`data/` 目录原子写）
-- `hwasset/public/` 前端（app.js / features.js / style.css，纯静态，改动即时生效）
-- `hwasset/agent/` 采集端（HwAssetAgent.ps1 / install.bat / Register.ps1）
-- `hwasset/scripts/` 打包与补丁脚本；`hwasset/tests/` 测试
+- `server/` 服务端（Express，JSON 持久化，`data/` 目录原子写）
+- `public/` 前端（页面代码在 app.js / features.js；基础设施在 `public/lib/`），纯静态、零构建，改动即时生效
+- `agent/` 采集端（HwAssetAgent.ps1 / install.bat / Register.ps1）
+- `scripts/` 打包与补丁脚本；`tests/` 测试；`docs/API.md` 接口契约（认证、权限点、端点、实时消息）
+- 权限键只在 `server/auxdata.js`（PERMS）与 `server/index.js`（ROUTE_PERMS）定义，前端从 `/api/session` 下发，不要在前端另写一份
 - `config.json`（含密码/密钥）**不入库**，用 `config.example.json` 作模板
 
 ## 二、三条铁律（违反会直接弄坏采集端）
@@ -46,6 +48,7 @@ $errs.Count   # 必须 0
 
 ```bash
 npm run test:smoke                  # v42-prep 建隔离实例(8897) + 55 项核心回归
+node tests/stocktake-budget-test.js # 盘点 / 预算页面 14 项（复用 8897 实例数据）
 node tests/prep-v41-build.js        # 建安全回归实例(8896)
 node tests/run-security-check.js    # 11 项安全回归（自动起实例 + mock 上报）
 BASE=http://127.0.0.1:8899 ADMIN_PWD=<管理员密码> node tests/smoke-all.js  # 11 个页面冒烟
