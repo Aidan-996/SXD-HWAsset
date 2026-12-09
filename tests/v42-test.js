@@ -59,7 +59,7 @@ let server = null;
   fs.mkdirSync(SHOTS, { recursive: true });
 
   /* ---------- 启动隔离实例 ---------- */
-  server = spawn(process.execPath, [path.join(INST, 'server', 'index.js')], {
+  server = spawn(process.execPath, [path.join(INST, 'backend', 'src', 'index.js')], {
     cwd: INST, env: Object.assign({}, process.env, { PORT: '8897' }), stdio: 'ignore', windowsHide: true,
   });
   let up = false;
@@ -173,11 +173,17 @@ let server = null;
   ok('重复删除返回 404', del2.status === 404);
 
   /* ---------- 6. 持久化落盘 ---------- */
-  const mfile = path.join(INST, 'data', 'maintenance.json');
-  await sleep(500);
+  const dbf = path.join(INST, 'data', 'hwasset.db');
+  await sleep(1800);
   let diskCount = 0;
-  if (fs.existsSync(mfile)) diskCount = (JSON.parse(fs.readFileSync(mfile, 'utf8')).records || []).length;
-  ok('数据已写入 data/maintenance.json', diskCount === 2, 'count=' + diskCount);
+  try {
+    const Database = require('better-sqlite3');
+    const d = new Database(dbf, { readonly: true });
+    const row = d.prepare("SELECT json FROM docs WHERE name='maintenance'").get();
+    d.close();
+    if (row) diskCount = (JSON.parse(row.json).records || []).length;
+  } catch (_) {}
+  ok('数据已写入数据库（维修保养）', diskCount === 2, 'count=' + diskCount);
 
   /* ---------- 7. 浏览器：桌面端 ---------- */
   const browser = await puppeteer.launch({

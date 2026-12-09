@@ -8,10 +8,11 @@
 ## 一、仓库与目录
 
 - 仓库：`https://github.com/Aidan-996/SXD-HWAsset.git`（main 为唯一稳定分支）
-- `server/` 服务端（Express，JSON 持久化，`data/` 目录原子写）
-- `public/` 前端（页面代码在 app.js / features.js；基础设施在 `public/lib/`），纯静态、零构建，改动即时生效
+- `backend/src/` 服务端（Express + SQLite；`db/` 是唯一写 SQL 的地方，`routes/` 按域拆分）
+- `frontend/` 前端（`core/` 状态与路由、`pages/` 业务页面、`lib/` API/权限、`assets/` 样式），纯静态、零构建，改动即时生效
 - `agent/` 采集端（HwAssetAgent.ps1 / install.bat / Register.ps1）
 - `scripts/` 打包与补丁脚本；`tests/` 测试；`docs/API.md` 接口契约（认证、权限点、端点、实时消息）
+- 数据在 `data/hwasset.db`（SQLite），旧 JSON 首次启动自动导入为 `.migrated`；改表结构请加迁移，不要直接改 `schema.sql`
 - 权限键只在 `server/auxdata.js`（PERMS）与 `server/index.js`（ROUTE_PERMS）定义，前端从 `/api/session` 下发，不要在前端另写一份
 - `config.json`（含密码/密钥）**不入库**，用 `config.example.json` 作模板
 

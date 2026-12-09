@@ -27,7 +27,7 @@ const get = (p) => new Promise((resolve, reject) => {
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 
 (async () => {
-  const child = spawn(process.execPath, [path.join(DST, 'server', 'index.js')], {
+  const child = spawn(process.execPath, [path.join(DST, 'backend', 'src', 'index.js')], {
     cwd: DST, env: Object.assign({}, process.env, { PORT: '8896', NODE_PATH: path.join(__dirname, '..', 'node_modules') }), stdio: 'ignore', windowsHide: true,
   });
   let up = false;

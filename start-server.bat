@@ -19,5 +19,5 @@ if not exist "node_modules" (
   call npm install --no-audit --no-fund
 )
 
-node server/index.js
+node backend/src/index.js
 pause

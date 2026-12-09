@@ -32,11 +32,11 @@ const log = (m) => console.log('[prep-v41] ' + m);
 (async () => {
   if (fs.existsSync(DST)) fs.rmSync(DST, { recursive: true, force: true });
   fs.mkdirSync(DST, { recursive: true });
-  for (const d of ['server', 'public']) copyDir(path.join(SRC, d), path.join(DST, d));
+  for (const d of ['backend', 'frontend']) copyDir(path.join(SRC, d), path.join(DST, d));
   for (const f of ['config.json', 'package.json']) fs.copyFileSync(path.join(SRC, f), path.join(DST, f));
   log('已复制实例文件');
 
-  const child = spawn(process.execPath, [path.join(DST, 'server', 'index.js')], {
+  const child = spawn(process.execPath, [path.join(DST, 'backend', 'src', 'index.js')], {
     cwd: DST, env: Object.assign({}, process.env, { PORT: String(PORT), NODE_PATH: path.join(SRC, 'node_modules') }), stdio: 'pipe', windowsHide: true,
   });
   let up = false;
@@ -47,14 +47,7 @@ const log = (m) => console.log('[prep-v41] ' + m);
   try { child.kill(); } catch (_) {}
   await sleep(900);
 
-  const auxFile = path.join(DST, 'data', 'aux.json');
-  const db = JSON.parse(fs.readFileSync(auxFile, 'utf8'));
-  const users = db.users || [];
-  const admin = users.find((u) => u.username === 'admin') || users[0];
-  const salt = crypto.randomBytes(8).toString('hex');
-  admin.pwd = salt + ':' + crypto.scryptSync(TEST_PWD, salt, 64).toString('hex');
-  if (admin.role !== 'admin') admin.role = 'admin';
-  fs.writeFileSync(auxFile, JSON.stringify(db, null, 1));
+  require('./lib/set-admin-pwd')(DST, TEST_PWD);
   log('admin 密码已重置为 test1234');
   process.exit(0);
 })();

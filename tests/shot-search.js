@@ -23,7 +23,7 @@ function req(p, opts = {}) {
 }
 
 (async () => {
-  const srv = spawn(process.execPath, [path.join(INST, 'server', 'index.js')], { cwd: INST, env: Object.assign({}, process.env, { PORT: '8897' }), stdio: 'ignore', windowsHide: true });
+  const srv = spawn(process.execPath, [path.join(INST, 'backend', 'src', 'index.js')], { cwd: INST, env: Object.assign({}, process.env, { PORT: '8897' }), stdio: 'ignore', windowsHide: true });
   for (let i = 0; i < 60; i++) { await sleep(300); try { if ((await req('/')).status === 200) break; } catch (_) {} }
   const lg = await req('/api/login', { body: { username: 'admin', password: 'mt2026test' } });
   const cookie = String(lg.headers['set-cookie'] || '').split(';')[0];

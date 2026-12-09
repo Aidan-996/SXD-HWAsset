@@ -6,9 +6,9 @@
 
 | 端 | 说明 |
 |---|---|
-| 服务端 | Node.js + Express + WebSocket，JSON 文件持久化，无需数据库 |
+| 服务端 | Node.js + Express + WebSocket，SQLite 持久化（`better-sqlite3`），前后端代码分目录 |
 | 采集端 | 单文件 PowerShell 脚本，**兼容 WinXP（SP3）/ Win7 / Win10 / Win11**，零依赖 |
-| Web / 手机端 | 原生 JS 单页应用，自动适配手机布局，扫码免登录查看 |
+| Web / 手机端 | 原生 JS 单页应用，按页面拆分为模块，自动适配手机布局，扫码免登录查看 |
 
 > 当前版本：v5.0.0
 
@@ -43,8 +43,8 @@
 ### 1. 启动服务端
 
 ```bash
-npm install
-node server/index.js        # 或双击 start-server.bat（需 Node.js 18+）
+npm install                 # Linux 需先装 gcc-c++ make python3（编译 better-sqlite3）
+node backend/src/index.js   # 或双击 start-server.bat（需 Node.js 18+）
 ```
 
 启动后打印局域网地址（如 `http://192.168.1.10:8899`）。首次登录 `admin`，初始密码见 `config.json` 的 `password` 字段（登录后请立即修改）。生产环境建议复制 `config.example.json` 为 `config.json` 后再改。
@@ -68,16 +68,21 @@ node server/index.js        # 或双击 start-server.bat（需 Node.js 18+）
 
 ```
 hwasset/
-├─ server/           服务端（Node + Express + WebSocket）
-│  ├─ index.js       API、鉴权、实时推送、扫码公开页
-│  ├─ extras.js      扫码入库 / 单据 / 盘点 / 日志 / 用户扩展路由
-│  ├─ auxdata.js     用户、会话、日志、单据、盘点、签名存储
-│  ├─ remote.js      远程协助（会话 / 帧长轮询 / 输入事件）
-│  ├─ monitor.js     温度监控、屏幕截图接收
-│  └─ store.js       设备数据存储（JSON 文件）
-├─ public/           Web / 手机端（原生 JS，无构建步骤）
-│  ├─ lib/           基础设施层：util.js / perm.js / api.js（页面代码在 app.js / features.js）
-│  └─ app.js …       路由、页面渲染、实时消息处理
+├─ backend/src/      服务端（Node + Express + WebSocket）
+│  ├─ index.js       启动入口（配置 → 数据库 → 应用 → 监听）
+│  ├─ app.js         Express/WS 组装与模块挂载
+│  ├─ config.js      配置读写（原子写 + .bak 恢复）
+│  ├─ db/            SQLite 结构、迁移、数据访问（只在这里写 SQL）
+│  ├─ routes/        按域拆分的接口：auth / agent / devices / catalog / settings / extras/*
+│  ├─ middleware/    会话与权限、审计、登录限流
+│  ├─ services/      设备视图、扫码识别、在线状态、公开页、字典
+│  └─ lib/           权限点、密码、格式化、日志等基础工具
+├─ frontend/         Web / 手机端（原生 JS，无构建步骤）
+│  ├─ index.html     页面骨架（按顺序加载 core / pages）
+│  ├─ assets/        样式：base / pages / features / theme
+│  ├─ lib/           API 调用、权限判断、工具
+│  ├─ core/          状态、登录、路由、实时消息、图标
+│  └─ pages/         各业务页面（设备、单据、监控、盘点、预算…）
 ├─ agent/            Windows 采集端（单文件 PowerShell，兼容 WinXP~Win11）
 │  ├─ HwAssetAgent.ps1
 │  ├─ Register.ps1   使用人登记窗口
@@ -103,7 +108,7 @@ hwasset/
 | thermal.* | 温度告警阈值（CPU/显卡/内存/硬盘/主板）与邮件开关 |
 | smtp.* | 告警邮箱（QQ 企业邮箱等 SMTP + 授权码） |
 
-运行数据全部在 `data/` 目录（devices.json、aux.json、signs/）；设置页内置每日 02:00 自动备份（保留 14 份，可调）与一键恢复。备份内容为 `data/*.json`、`data/signs/`（单据签名图片）与 `config.json`，**不含屏幕截图**。`config.json` 采用临时文件 + rename 原子写入，并保留 `config.json.bak`；若文件损坏，启动时会自动从备份恢复，不会重新生成采集密钥。
+运行数据在 `data/hwasset.db`（SQLite）与 `data/signs/`（签名图片）；旧版 `data/*.json` 会在首次启动时自动导入并改名为 `.migrated` 留档。设置页内置每日 02:00 自动备份（保留 14 份，可调）与一键恢复，备份内容为数据库一致性快照、`data/signs/` 与 `config.json`，**不含屏幕截图**。`config.json` 采用临时文件 + rename 原子写入，并保留 `config.json.bak`；若文件损坏，启动时会自动从备份恢复，不会重新生成采集密钥。
 
 ## 测试与回归
 
@@ -153,6 +158,8 @@ WantedBy=multi-user.target
 ```
 
 ```bash
+dnf install -y gcc-c++ make python3       # 编译 better-sqlite3 需要
+npm install --omit=dev
 useradd -r -s /sbin/nologin hwasset
 chown -R hwasset:hwasset /opt/hwasset
 systemctl daemon-reload && systemctl enable --now hwasset
@@ -196,6 +203,9 @@ journalctl -u hwasset -f                                               # 运行�
 - 前端抽出 `public/lib/{util,perm,api}.js` 基础设施层，页面代码仍保持零构建
 - 修复手机端（≤900px）用户/日志/盘点/预算等表格整行被隐藏的问题：卡片式布局现在只作用于设备列表
 - 采集端 `install.bat` / `Register.ps1` 默认服务器更新为 `http://192.168.100.25:8899`（编码与换行保持不变）
+- 工程结构调整：前后端分为 `backend/` 与 `frontend/`，服务端按 routes/services/db/middleware 拆分，前端按 core/pages/assets 拆分，单文件控制在 600 行以内
+- 数据层迁移到 SQLite（`data/hwasset.db`），首次启动自动导入旧 JSON；备份/恢复改为数据库快照
+- 测试实例与密码重置改为直接操作 SQLite（`tests/lib/set-admin-pwd.js`）
 
 ## 安全建议
 

@@ -31,7 +31,7 @@ function req(pathname, opts = {}) {
 }
 
 async function boot(env) {
-  const srv = spawn(process.execPath, [path.join(INST, 'server', 'index.js')], {
+  const srv = spawn(process.execPath, [path.join(INST, 'backend', 'src', 'index.js')], {
     cwd: INST, env: Object.assign({}, process.env, { PORT: '8897' }, env), stdio: 'ignore', windowsHide: true,
   });
   for (let i = 0; i < 60; i++) { await sleep(300); try { if ((await req('/')).status === 200) return srv; } catch (_) {} }

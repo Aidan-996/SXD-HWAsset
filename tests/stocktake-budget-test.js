@@ -48,7 +48,7 @@ function req(method, p, body, cookie, token) {
   const token = cfg.agentToken;
 
   /* v42-prep 只准备数据，不常驻服务；这里自己起一个隔离实例 */
-  const server = spawn(process.execPath, [path.join(INST, 'server', 'index.js')], {
+  const server = spawn(process.execPath, [path.join(INST, 'backend', 'src', 'index.js')], {
     cwd: INST, env: Object.assign({}, process.env, { PORT }), stdio: 'ignore', windowsHide: true,
   });
   let up = false;

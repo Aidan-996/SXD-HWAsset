@@ -27,6 +27,6 @@ goto waitport
 :run
 echo. >> "logs\server.log"
 echo [%date% %time%] starting server >> "logs\server.log"
-"%NODE_EXE%" server\index.js >> "logs\server.log" 2>&1
+"%NODE_EXE%" backend\src\index.js >> "logs\server.log" 2>&1
 echo [%date% %time%] server exited with code %errorlevel% >> "logs\server.log"
 exit /b %errorlevel%
