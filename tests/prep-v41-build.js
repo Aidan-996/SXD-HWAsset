@@ -32,6 +32,11 @@ const log = (m) => console.log('[prep-v41] ' + m);
 (async () => {
   if (fs.existsSync(DST)) fs.rmSync(DST, { recursive: true, force: true });
   fs.mkdirSync(DST, { recursive: true });
+  // 仓库里 config.json 是 gitignore 的；缺失时生成一份测试用最小配置，保证 prep 可重复执行
+  const cfgSrc = path.join(SRC, 'config.json');
+  if (!fs.existsSync(cfgSrc)) {
+    fs.writeFileSync(cfgSrc, JSON.stringify({ port: 8899, password: 'admin123', title: 'IT资产管理系统' }, null, 2));
+  }
   for (const d of ['backend', 'frontend']) copyDir(path.join(SRC, d), path.join(DST, d));
   for (const f of ['config.json', 'package.json']) fs.copyFileSync(path.join(SRC, f), path.join(DST, f));
   log('已复制实例文件');

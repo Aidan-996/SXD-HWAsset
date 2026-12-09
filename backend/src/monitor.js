@@ -40,9 +40,9 @@ function parseFrameTs(day, file) {
 
 const DEFAULT_CFG = {
   screenEnabled: false,      // 屏幕截图总开关（默认关，需管理员开启）
-  screenInterval: 15,        // 采集端截图间隔（秒），最小 5
-  screenQuality: 82,         // JPEG 质量 30-95
-  screenMaxWidth: 1920,      // 最大宽度（原生 1080P 不压缩）
+  screenInterval: 30,        // 采集端截图间隔（秒），最小 5
+  screenQuality: 75,         // JPEG 质量 30-95
+  screenMaxWidth: 1280,      // 最大宽度
   onlyWhenActive: true,      // 仅在有人操作时截图
   idleSeconds: 180,          // 超过该秒数无键鼠操作视为空闲
   retainDays: 7,             // 截图与行为记录保留天数
@@ -120,11 +120,11 @@ module.exports = function mountMonitor(ctx) {
   function lowDisk() {
     try {
       const st = fs.statfsSync(SCREEN_DIR);
-      if (st.bavail * st.bsize < 1024 * 1024 * 1024) {
+      if (st.bavail * st.bsize < 2 * 1024 * 1024 * 1024) {
         const now = Date.now();
         if (now - lastDiskWarn > 10 * 60 * 1000) {
           lastDiskWarn = now;
-          console.warn('[monitor] 磁盘剩余不足 1GB，暂停接收截图');
+          console.warn('[monitor] 磁盘剩余不足 2GB，暂停接收截图');
         }
         return true;
       }
