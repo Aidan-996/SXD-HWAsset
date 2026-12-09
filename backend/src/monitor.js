@@ -115,6 +115,24 @@ module.exports = function mountMonitor(ctx) {
   });
 
   /* ---------------- 采集端：上传截图 ---------------- */
+  /* 磁盘保护：剩余空间不足 1GB 时停止接收截图，避免写满把整库拖垮（每 10 分钟最多告警一次） */
+  let lastDiskWarn = 0;
+  function lowDisk() {
+    try {
+      const st = fs.statfsSync(SCREEN_DIR);
+      if (st.bavail * st.bsize < 1024 * 1024 * 1024) {
+        const now = Date.now();
+        if (now - lastDiskWarn > 10 * 60 * 1000) {
+          lastDiskWarn = now;
+          console.warn('[monitor] 磁盘剩余不足 1GB，暂停接收截图');
+        }
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+
   const meta = new Map(); // deviceId -> { at, w, h, file, day }
 
   app.post('/api/agent/screen',
@@ -125,6 +143,7 @@ module.exports = function mountMonitor(ctx) {
       if (!id) return res.status(400).json({ ok: false, error: '缺少设备标识' });
       const buf = Buffer.isBuffer(req.body) ? req.body : null;
       if (!buf || buf.length < 200) return res.status(400).json({ ok: false, error: '截图内容为空' });
+      if (lowDisk()) return res.json({ ok: true, skipped: true, lowDisk: true });
 
       // 限速：同设备最小间隔 5 秒，防止配置错误把磁盘打满
       const prev = meta.get(id);

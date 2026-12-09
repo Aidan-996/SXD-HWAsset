@@ -1803,7 +1803,7 @@ while ($true) {
                 if ($screenCfg.activity) { Send-Activity -IdleSec $idleSec }
                 if ($screenCfg.enabled) {
                     $gap = [int]$screenCfg.interval * 1000
-                    if ($gap -lt 10000) { $gap = 10000 }
+                    if ($gap -lt 5000) { $gap = 5000 }
                     $isActive = (-not $screenCfg.onlyActive) -or ($idleSec -lt [int]$screenCfg.idleSeconds)
                     $nowMs = Now-UnixMs
                     if ($isActive -and (($nowMs - $script:lastShotAt) -ge $gap)) {
@@ -1869,7 +1869,7 @@ while ($true) {
             if ($screenCfg.activity) { Send-Activity -IdleSec $idleSec }
             if ($screenCfg.enabled -and -not $Once) {
                 $gap = [int]$screenCfg.interval * 1000
-                if ($gap -lt 10000) { $gap = 10000 }
+                if ($gap -lt 5000) { $gap = 5000 }
                 $isActive = (-not $screenCfg.onlyActive) -or ($idleSec -lt [int]$screenCfg.idleSeconds)
                 $nowMs = Now-UnixMs
                 if ($isActive -and (($nowMs - $script:lastShotAt) -ge $gap)) {
