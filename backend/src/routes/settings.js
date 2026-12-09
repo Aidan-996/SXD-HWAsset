@@ -6,8 +6,12 @@ const path = require('path');
 
 module.exports = function mount(ctx) {
   const { app, ROOT, DIRS, config, saveConfigFile, resolveDir, requireAuth, requirePerm,
-    audit, publicUser, alertMod, ONLINE_TIMEOUT_MS, VERSION, mailer, store } = ctx;
+    audit, publicUser, alertMod, ONLINE_TIMEOUT_MS, VERSION, mailer, store, shutdown, flush } = ctx;
   const { mergedOptions } = require('../services/options')({ store, config });
+  const DATA_DIR = DIRS.data;
+  const LOGS_DIR = DIRS.logs;
+  const SCREENS_DIR = DIRS.screens;
+  const ACTIVITY_DIR = DIRS.activity;
 
 app.get('/api/settings', requireAuth, (req, res) => {
   const isAdmin = req.user && req.user.role === 'admin';
@@ -148,6 +152,9 @@ app.post('/api/settings/storage', requirePerm('settings.edit'), async (req, res)
   }
 
   if (b.migrate) {
+    // 先落盘并 checkpoint，确保拷贝到的主库文件包含最近的改动；-wal/-shm 不参与拷贝
+    try { if (typeof flush === 'function') flush(); } catch (_) {}
+    try { require('../db').get().pragma('wal_checkpoint(TRUNCATE)'); } catch (_) {}
     await copyTree(DATA_DIR, effData);
     await copyTree(LOGS_DIR, effLogs);
     await copyTree(SCREENS_DIR, effScreens);
@@ -166,7 +173,7 @@ app.post('/api/settings/storage', requirePerm('settings.edit'), async (req, res)
 app.post('/api/restart', requirePerm('settings.edit'), (req, res) => {
   audit(req, 'service_restart', { type: 'settings', name: '服务端' }, '通过设置页重启服务');
   res.json({ ok: true, message: '服务正在重启，约 10 秒后自动恢复' });
-  setTimeout(() => { try { process.exit(1); } catch (_) {} }, 800);
+  setTimeout(() => { if (typeof shutdown === 'function') shutdown(1); else process.exit(1); }, 800);
 });
 
 /* ---------------------- SMTP 邮件设置 ---------------------- */

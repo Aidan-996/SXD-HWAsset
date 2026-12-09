@@ -7,11 +7,11 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 
-const BASE = 'http://127.0.0.1:8896';
+const BASE = process.env.BASE || 'http://127.0.0.1:8896';
 const CHROME = require('./lib/chrome');
 const AGENT_ID = 'e2eagent01';
-const SANDBOX = path.join(__dirname, '..', '..', 'v41test', 'sandbox');
-const TOKEN = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'v41test', 'config.json'), 'utf8')).agentToken;
+const SANDBOX = path.join(__dirname, '..', 'v41test', 'sandbox');
+const TOKEN = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'v41test', 'config.json'), 'utf8')).agentToken;
 
 const results = [];
 function ok(name, cond, extra) {
@@ -127,6 +127,13 @@ async function handleFileReq(fq) {
   r = await req('/api/locations/rename', { headers: { cookie }, body: { from: 'E2E位置A', to: 'E2E位置B' } });
   ok('重命名位置', r.json && r.json.options.locations.includes('E2E位置B') && !r.json.options.locations.includes('E2E位置A'), 'updated=' + (r.json && r.json.updated));
 
+  /* ---------- 2. 模拟采集端上线（后面的位置与远程文件用例都依赖这台设备） ---------- */
+  const stopAgent = startMockAgent();
+  await new Promise((s) => setTimeout(s, 1200));
+  const adv = (await req('/api/devices', { headers: { cookie } })).json.devices.find((d) => d.id === AGENT_ID);
+  ok('模拟采集端上线', adv && adv.online, adv ? 'ver=' + adv.agentVersion : 'missing');
+
+  /* ---------- 3. 批量设置设备位置 ---------- */
   const devList = await req('/api/devices', { headers: { cookie } });
   const targetDev = (devList.json.devices || []).find((d) => !d.manual);
   let assignOk = false;
@@ -134,20 +141,14 @@ async function handleFileReq(fq) {
     const before = (targetDev.asset && targetDev.asset.location) || '';
     r = await req('/api/locations/assign', { headers: { cookie }, body: { ids: [targetDev.id], location: 'E2E位置B' } });
     assignOk = r.json && r.json.updated === 1;
-    await req('/api/locations/assign', { headers: { cookie }, body: { ids: [targetDev.id], location: before } });
+    await req('/api/locations/assign', { headers: { cookie }, body: { ids: [targetDev.id], location: '' } });
   }
   ok('批量设置设备位置', assignOk, targetDev ? targetDev.hostname : 'no-device');
 
   r = await req('/api/options', { headers: { cookie }, body: { kind: 'location', value: 'E2E位置B', action: 'remove' } });
   ok('删除位置', r.json && !r.json.options.locations.includes('E2E位置B'));
 
-  /* ---------- 2. 远程文件：复制 / 删除 ---------- */
-  const stopAgent = startMockAgent();
-  await new Promise((s) => setTimeout(s, 1200));
-
-  const adv = (await req('/api/devices', { headers: { cookie } })).json.devices.find((d) => d.id === AGENT_ID);
-  ok('模拟采集端上线', adv && adv.online, adv ? 'ver=' + adv.agentVersion : 'missing');
-
+  /* ---------- 4. 远程文件：复制 / 删除 ---------- */
   let ls = await req('/api/remote-files/' + AGENT_ID + '?path=' + encodeURIComponent(SANDBOX), { headers: { cookie } });
   if (ls.status !== 200) {
     await new Promise((s2) => setTimeout(s2, 2500));

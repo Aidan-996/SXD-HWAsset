@@ -107,7 +107,7 @@ module.exports = function mountAlerts(ctx) {
       saveTimer = null;
       try {
         repo.docSet('alerts', alerts);
-      } catch (e) { console.error('[alerts] 写入失败:', e.message); }
+      } catch (e) { if (!/尚未初始化/.test(e.message)) console.error('[alerts] 写入失败:', e.message); }
     }, 1000);
   }
 

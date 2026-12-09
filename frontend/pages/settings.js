@@ -347,7 +347,7 @@ function renderSettings() {
             <ul style="margin:0;padding-left:18px;font-size:13px;color:#3f4d64;line-height:1.9">
               <li>上线后立即修改 admin 的初始密码，并为每位同事单独开账号</li>
               <li>不要把 8899 端口直接暴露到公网</li>
-              <li>定期备份 data 目录（devices.json / aux.json / signs）</li>
+              <li>定期备份数据库（data/hwasset.db）、签名单据与 config.json</li>
             </ul>
           </div>
         </div>` : ''}

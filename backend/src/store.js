@@ -145,7 +145,7 @@ class Store {
     if (!Object.prototype.hasOwnProperty.call(this.data.devices, id)) return false;
     delete this.data.devices[id];
     this.history.delete(id);
-    this._saved.delete(id);
+    // 不要在这里删 _saved：sync() 靠"快照里有、内存里没有"来删除数据库行
     this.save();
     return true;
   }

@@ -179,7 +179,7 @@ Content-Type: application/json
 | GET | `/api/thermal`、`/api/alerts` | `alert.view` | 温度总览 / 告警列表 |
 | POST | `/api/alerts/read` | 登录 | 标记已读 |
 | DELETE | `/api/alerts/:id` | `alert.view` | 删除告警 |
-| GET/PUT | `/api/monitor/config` | `monitor.view` / `monitor.config` | 监控开关与参数（存 `aux.json.monitor`） |
+| GET/PUT | `/api/monitor/config` | `monitor.view` / `monitor.config` | 监控开关与参数（存 `settings` 表的 monitor 键） |
 | GET | `/api/monitor/overview` | `monitor.view` | 各机最新截图与前台应用 |
 | GET | `/api/screens/:id/days`、`/frames`、`/frame/:day/:file` | `monitor.view` | 回放帧列表与单帧 |
 | GET | `/api/screens/:id/export?date=` | `monitor.view` | 打包下载全天 ZIP |
@@ -246,4 +246,4 @@ Content-Type: application/json
 | `#/logs`、`#/users` | `log.view`、`user.manage` | `/api/logs`、`/api/users` |
 | `#/settings/:sub` | `settings.edit`（`account` 除外） | `/api/settings…`、`/api/me/…` |
 
-> 权限键与路由映射只在 `server/auxdata.js`（PERMS）与 `server/index.js`（ROUTE_PERMS）定义；前端 `public/lib/perm.js` 只消费服务端下发的权限清单。
+> 权限键与路由映射只在 `backend/src/lib/permissions.js`（PERMS）与 `backend/src/lib/route-perms.js`（ROUTE_PERMS）定义；前端 `frontend/lib/perm.js` 只消费服务端下发的权限清单。

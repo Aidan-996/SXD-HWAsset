@@ -93,7 +93,7 @@ module.exports = function createApp(ctx) {
     app, ROOT, DIRS, config, saveConfigFile, resolveDir,
     requireAuth: auth.requireAuth, requirePerm: auth.requirePerm, audit: auth.audit,
     publicUser: auth.publicUser, alertMod, ONLINE_TIMEOUT_MS: ctx.ONLINE_TIMEOUT_MS,
-    VERSION, mailer, store,
+    VERSION, mailer, store, shutdown: ctx.shutdown, flush: ctx.flush,
   });
 
   /* ---------------- 业务扩展模块 ---------------- */
@@ -114,7 +114,7 @@ module.exports = function createApp(ctx) {
     requireAuth: auth.requireAuth, requirePerm: auth.requirePerm, audit: auth.audit,
     broadcast, mailer, dirs: DIRS,
   });
-  require('./backup')({ app, config, requirePerm: auth.requirePerm, audit: auth.audit, ROOT, dirs: DIRS, saveConfig: saveConfigFile });
+  require('./backup')({ app, config, requirePerm: auth.requirePerm, audit: auth.audit, ROOT, dirs: DIRS, saveConfig: saveConfigFile, flush: ctx.flush });
   require('./remote')({
     app, config, store, requirePerm: auth.requirePerm, audit: auth.audit, broadcast,
     hasPerm, ROOT, dirs: DIRS, saveConfig: saveConfigFile,

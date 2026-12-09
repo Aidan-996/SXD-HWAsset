@@ -59,6 +59,10 @@ module.exports = function mountRemote(ctx) {
     const tk = req.headers['x-agent-token'] || req.query.token;
     return !!(config.agentToken && tk === config.agentToken);
   }
+  /* 被控端目前都是 Windows，但允许 POSIX 绝对路径便于测试与将来扩展 */
+  function isAbsPath(p) {
+    return /^[A-Za-z]:[\\/]/.test(p) || /^\\\\/.test(p) || /^\//.test(p);
+  }
   function safeId(v) {
     return String(v || '').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 64);
   }
@@ -441,7 +445,7 @@ module.exports = function mountRemote(ctx) {
       return res.status(400).json({ ok: false, error: '对方采集端 v' + ver + ' 不支持删除，请在那台电脑上用最新安装包升级到 v4.1.0 及以上' });
     }
     const p = String((req.body || {}).path || '').slice(0, 800);
-    if (!p || !/^[A-Za-z]:\\/.test(p)) return res.status(400).json({ ok: false, error: '只能删除磁盘上的绝对路径' });
+    if (!p || !isAbsPath(p)) return res.status(400).json({ ok: false, error: '只能删除绝对路径' });
     const r = newFileReq(deviceId, 'delete', p);
     waitFile(r, res, (rr, rs) => {
       try { audit(req, 'remote_file', { type: 'device', id: deviceId, name: devHost(deviceId) }, '删除远程文件：' + rr.path); } catch (_) {}
@@ -461,8 +465,8 @@ module.exports = function mountRemote(ctx) {
     const b = req.body || {};
     const p = String(b.path || '').slice(0, 800);
     const target = String(b.target || '').slice(0, 800);
-    if (!p || !/^[A-Za-z]:\\/.test(p)) return res.status(400).json({ ok: false, error: '只能复制磁盘上的绝对路径' });
-    if (!target || !/^[A-Za-z]:\\/.test(target)) return res.status(400).json({ ok: false, error: '请先进入目标文件夹再粘贴' });
+    if (!p || !isAbsPath(p)) return res.status(400).json({ ok: false, error: '只能复制绝对路径' });
+    if (!target || !isAbsPath(target)) return res.status(400).json({ ok: false, error: '请先进入目标文件夹再粘贴' });
     if (target.replace(/\\+$/, '').toLowerCase() === p.replace(/\\+$/, '').toLowerCase()) {
       return res.status(400).json({ ok: false, error: '目标目录与源位置相同，请切换到其它文件夹' });
     }

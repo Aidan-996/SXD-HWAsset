@@ -117,6 +117,7 @@ npm install
 
 npm run test:smoke                                   # 建隔离实例(8897) + 55 项核心回归
 node tests/stocktake-budget-test.js                  # 盘点 / 预算页面 14 项（需先 prep）
+node tests/backup-restore-test.js                    # 备份 / 恢复 11 项（需先 prep）
 node tests/prep-v41-build.js                         # 建安全回归实例(8896)
 node tests/run-security-check.js                     # 11 项安全回归
 BASE=http://127.0.0.1:8899 ADMIN_PWD=<管理员密码> node tests/smoke-all.js   # 页面冒烟
@@ -148,7 +149,7 @@ Wants=network-online.target
 User=hwasset
 Group=hwasset
 WorkingDirectory=/opt/hwasset
-ExecStart=/usr/bin/node server/index.js
+ExecStart=/usr/bin/node backend/src/index.js
 Restart=always
 RestartSec=3
 Environment=NODE_ENV=production
@@ -185,7 +186,13 @@ journalctl -u hwasset -f                                               # 运行�
 
 **远程协助卡顿 / 无画面？** 被控电脑需运行 v5.0.0 采集端并在线；画面速率约 4-5 fps，受被控端屏幕分辨率与性能影响。
 
-**忘记 admin 密码？** 停止服务，删除 `data/aux.json` 中 admin 那条用户记录后重启，系统会用 config.json 的 password 重建。
+**忘记 admin 密码？** 停止服务，删掉数据库里的 admin 记录后重启，系统会用 config.json 的 password 重建：
+
+```bash
+systemctl stop hwasset
+node -e "const D=require('better-sqlite3');const d=new D('/opt/hwasset/data/hwasset.db');d.prepare('delete from users where username=?').run('admin');d.close()"
+systemctl start hwasset
+```
 
 ## 更新记录
 
@@ -209,6 +216,9 @@ journalctl -u hwasset -f                                               # 运行�
 - 测试实例与密码重置改为直接操作 SQLite（`tests/lib/set-admin-pwd.js`）
 - 屏幕监控：服务端增加 1GB 磁盘保护，采集端截图最小间隔降到 5 秒；生产实例按 30 秒 / 1280 宽 / 画质 75 / 保留 3 天启用
 - `better-sqlite3` 固定 11.x，兼容部署机 Node 18，避免 13.x 在旧 Node 上启动崩溃
+- 修复删除设备后重启又出现的数据库删除失效；备份前强制落盘（避免快照丢最近操作）并防止同秒备份目录互相覆盖
+- 修复“存储路径迁移”在 SQLite 模式下的未定义变量与 WAL 一致性问题；新增 SIGTERM 优雅退出，重启/停止前落盘
+- 远程文件操作支持 POSIX 绝对路径；新增备份/恢复回归测试，v41 用例顺序与 prep 自愈修正
 
 ## 安全建议
 

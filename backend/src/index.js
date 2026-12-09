@@ -26,10 +26,20 @@ const TRUST_PROXY = process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY =
 
 initLog(path.join(DIRS.logs, 'server.log'));
 
+function flush() {
+  try { store.saveNow(); aux.saveNow(); } catch (_) {}
+}
+
+function shutdown(code) {
+  try { store.saveNow(); aux.saveNow(); } catch (_) {}
+  try { require('./db').close(); } catch (_) {}
+  process.exit(code || 0);
+}
+
 const auth = createAuth({ aux, config, TRUST_PROXY });
 const { server, alertMod } = createApp({
   config, store, aux, DIRS, ROOT, PUBLIC_DIR, VERSION, TRUST_PROXY,
-  auth, saveConfigFile, resolveDir, ONLINE_TIMEOUT_MS,
+  auth, saveConfigFile, resolveDir, ONLINE_TIMEOUT_MS, shutdown, flush,
 });
 runtime.alertMod = alertMod;
 
@@ -76,11 +86,7 @@ server.on('error', (err) => {
 });
 bootListen();
 
-process.on('SIGINT', () => {
-  try { store.saveNow(); aux.saveNow(); } catch (_) {}
-  try { require('./db').close(); } catch (_) {}
-  console.log('\n数据已保存，服务已停止。');
-  process.exit(0);
-});
+process.on('SIGINT', () => { console.log('\n数据已保存，服务已停止。'); shutdown(0); });
+process.on('SIGTERM', () => { console.log('\n收到停止信号，数据已保存。'); shutdown(0); });
 
 module.exports = { server };

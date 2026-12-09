@@ -11,11 +11,13 @@ const path = require('path');
 const db = require('./db');
 
 module.exports = function mountBackup(ctx) {
-  const { app, config, requirePerm, audit, ROOT, dirs, saveConfig } = ctx;
+  const { app, config, requirePerm, audit, ROOT, dirs, saveConfig, flush } = ctx;
   const DATA_DIR = dirs.data;
   const CONFIG_FILE = path.join(ROOT, 'config.json');
 
   const DEFAULTS = { enabled: true, dir: '', time: '02:00', keep: 14 };
+  /* 同一秒内连续备份时追加序号，避免目录撞名把上一份备份覆盖 */
+  const NAME_RE = /^data-\d{8}-\d{6}(?:-\d+)?$/;
   const cfg = () => Object.assign({}, DEFAULTS, config.backup || {});
   const saveCfg = () => {
     try {
@@ -69,9 +71,16 @@ module.exports = function mountBackup(ctx) {
 
   /* --------------------------- 执行备份 --------------------------- */
   function runBackup(trigger) {
+    /* 先把内存中尚未落库的改动写进数据库，否则快照可能少最近 1-2 秒的操作 */
+    try { if (typeof flush === 'function') flush(); } catch (_) {}
     const root = backupRoot();
     fs.mkdirSync(root, { recursive: true });
-    const name = 'data-' + stamp();
+    let name = 'data-' + stamp();
+    let seq = 1;
+    while (fs.existsSync(path.join(root, name))) {
+      seq += 1;
+      name = 'data-' + stamp() + '-' + seq;
+    }
     const dest = path.join(root, name);
     fs.mkdirSync(dest, { recursive: true });
 
@@ -109,7 +118,7 @@ module.exports = function mountBackup(ctx) {
     let dirs = [];
     try {
       dirs = fs.readdirSync(root, { withFileTypes: true })
-        .filter((e) => e.isDirectory() && /^data-\d{8}-\d{6}$/.test(e.name))
+        .filter((e) => e.isDirectory() && NAME_RE.test(e.name))
         .map((e) => e.name)
         .sort()
         .reverse();
@@ -128,7 +137,7 @@ module.exports = function mountBackup(ctx) {
     if (!fs.existsSync(root)) return [];
     const out = [];
     for (const e of fs.readdirSync(root, { withFileTypes: true })) {
-      if (!e.isDirectory() || !/^data-\d{8}-\d{6}$/.test(e.name)) continue;
+      if (!e.isDirectory() || !NAME_RE.test(e.name)) continue;
       const p = path.join(root, e.name);
       let meta = null;
       try { meta = JSON.parse(fs.readFileSync(path.join(p, 'meta.json'), 'utf8')); } catch (_) {}
@@ -219,7 +228,7 @@ module.exports = function mountBackup(ctx) {
 
   app.post('/api/settings/backup/restore', requirePerm('settings.edit'), (req, res) => {
     const name = String((req.body || {}).name || '').trim();
-    if (!/^data-\d{8}-\d{6}$/.test(name)) return res.status(400).json({ ok: false, error: '备份名称无效' });
+    if (!NAME_RE.test(name)) return res.status(400).json({ ok: false, error: '备份名称无效' });
     const src = path.join(backupRoot(), name);
     if (!fs.existsSync(src)) return res.status(404).json({ ok: false, error: '备份不存在或已被清理' });
     try {
@@ -248,7 +257,7 @@ module.exports = function mountBackup(ctx) {
 
   app.post('/api/settings/backup/delete', requirePerm('settings.edit'), (req, res) => {
     const name = String((req.body || {}).name || '').trim();
-    if (!/^data-\d{8}-\d{6}$/.test(name)) return res.status(400).json({ ok: false, error: '备份名称无效' });
+    if (!NAME_RE.test(name)) return res.status(400).json({ ok: false, error: '备份名称无效' });
     const target = path.join(backupRoot(), name);
     if (!fs.existsSync(target)) return res.status(404).json({ ok: false, error: '备份不存在' });
     try {

@@ -31,7 +31,8 @@ module.exports = function mountMaintenance(ctx) {
     try {
       repo.docSet('maintenance', db);
     } catch (e) {
-      console.error('维修保养数据保存失败：' + e.message);
+      // 进程退出时数据库可能已关闭，这种延迟写入失败不需要刷错误日志
+      if (!/尚未初始化/.test(e.message)) console.error('维修保养数据保存失败：' + e.message);
     }
   }
   function save() {

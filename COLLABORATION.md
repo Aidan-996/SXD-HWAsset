@@ -13,7 +13,7 @@
 - `agent/` 采集端（HwAssetAgent.ps1 / install.bat / Register.ps1）
 - `scripts/` 打包与补丁脚本；`tests/` 测试；`docs/API.md` 接口契约（认证、权限点、端点、实时消息）
 - 数据在 `data/hwasset.db`（SQLite），旧 JSON 首次启动自动导入为 `.migrated`；改表结构请加迁移，不要直接改 `schema.sql`
-- 权限键只在 `server/auxdata.js`（PERMS）与 `server/index.js`（ROUTE_PERMS）定义，前端从 `/api/session` 下发，不要在前端另写一份
+- 权限键只在 `backend/src/lib/permissions.js`（PERMS）与 `backend/src/lib/route-perms.js`（ROUTE_PERMS）定义，前端从 `/api/session` 下发，不要在前端另写一份
 - `config.json`（含密码/密钥）**不入库**，用 `config.example.json` 作模板
 
 ## 二、三条铁律（违反会直接弄坏采集端）
@@ -50,6 +50,7 @@ $errs.Count   # 必须 0
 ```bash
 npm run test:smoke                  # v42-prep 建隔离实例(8897) + 55 项核心回归
 node tests/stocktake-budget-test.js # 盘点 / 预算页面 14 项（复用 8897 实例数据）
+node tests/backup-restore-test.js   # 备份 / 恢复 11 项（需先 prep）
 node tests/prep-v41-build.js        # 建安全回归实例(8896)
 node tests/run-security-check.js    # 11 项安全回归（自动起实例 + mock 上报）
 BASE=http://127.0.0.1:8899 ADMIN_PWD=<管理员密码> node tests/smoke-all.js  # 11 个页面冒烟
