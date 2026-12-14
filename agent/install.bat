@@ -10,8 +10,8 @@ rem  静默安装（批量部署用）：
 rem      install.bat "" "" 部门 姓名 [资产编号] [位置]
 rem      第 1、2 个参数留空即使用内置服务器与密钥
 rem ============================================================
-set "DEFAULT_SERVER=http://192.168.100.25:8899"
-set "DEFAULT_TOKEN=da0e23b54e45662eae9e2d41a73c57c6"
+set "DEFAULT_SERVER=http://192.168.2.7:8899"
+set "DEFAULT_TOKEN=2528617702f29d56c57ad0c81d3af069"
 
 set "SERVER=%~1"
 set "TOKEN=%~2"
@@ -80,9 +80,17 @@ copy /y "%~dp0HwAssetAgent.ps1" "!DEST!\HwAssetAgent.ps1" >nul
 if errorlevel 1 goto :copyfail
 copy /y "%~dp0Register.ps1" "!DEST!\Register.ps1" >nul
 if errorlevel 1 goto :copyfail
+copy /y "%~dp0HwAssetAgent.lib.ps1" "!DEST!\HwAssetAgent.lib.ps1" >nul
+if errorlevel 1 goto :copyfail
+copy /y "%~dp0HwAssetAgent.collect.ps1" "!DEST!\HwAssetAgent.collect.ps1" >nul
+if errorlevel 1 goto :copyfail
 fc /b "%~dp0HwAssetAgent.ps1" "!DEST!\HwAssetAgent.ps1" >nul 2>&1
 if errorlevel 1 goto :copyfail
 fc /b "%~dp0Register.ps1" "!DEST!\Register.ps1" >nul 2>&1
+if errorlevel 1 goto :copyfail
+fc /b "%~dp0HwAssetAgent.lib.ps1" "!DEST!\HwAssetAgent.lib.ps1" >nul 2>&1
+if errorlevel 1 goto :copyfail
+fc /b "%~dp0HwAssetAgent.collect.ps1" "!DEST!\HwAssetAgent.collect.ps1" >nul 2>&1
 if errorlevel 1 goto :copyfail
 
 powershell -NoProfile -Command "$v=(Select-String -LiteralPath '!DEST!\HwAssetAgent.ps1' -Pattern 'AgentVersion\s*=\s*''([^'']+)''').Matches[0].Groups[1].Value; if($v){ Write-Host ('      已安装采集端版本: v' + $v) } else { Write-Host '      [警告] 未能读取采集端版本号' }" 2>nul
@@ -149,6 +157,24 @@ if errorlevel 1 (
 
 rem ---- 保障 3：启动文件夹快捷方式，兜底计划任务被安全软件拦截的情况 ----
 powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $s=New-Object -ComObject WScript.Shell; $k=$s.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'HwAssetAgent.lnk')); $k.TargetPath='powershell.exe'; $k.Arguments='-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"!DEST!\HwAssetAgent.ps1\"'; $k.WorkingDirectory='!DEST!'; $k.WindowStyle=7; $k.Save(); Write-Host '         已创建登录启动项（启动文件夹兜底）' } catch { Write-Host '         [提示] 启动文件夹兜底项创建失败，不影响前两层自启' }" 2>nul
+
+rem ---- 保障 4：守护任务（SYSTEM 每分钟自检，采集端被结束则自动拉起，防普通用户关闭）----
+> "!DEST!\guard.cmd" echo @powershell -NoProfile -WindowStyle Hidden -EncodedCommand aQBmACgALQBuAG8AdAAgACgARwBlAHQALQBDAGkAbQBJAG4AcwB0AGEAbgBjAGUAIABXAGkAbgAzADIAXwBQAHIAbwBjAGUAcwBzACAALQBFAHIAcgBvAHIAQQBjAHQAaQBvAG4AIABTAGkAbABlAG4AdABsAHkAQwBvAG4AdABpAG4AdQBlACAAfAAgAFcAaABlAHIAZQAtAE8AYgBqAGUAYwB0ACAAewAgACQAXwAuAEMAbwBtAG0AYQBuAGQATABpAG4AZQAgAC0AbABpAGsAZQAgACcAKgBIAHcAQQBzAHMAZQB0AEEAZwBlAG4AdAAuAHAAcwAxACoAJwAgAH0AKQApAHsAIABzAGMAaAB0AGEAcwBrAHMAIAAvAHIAdQBuACAALwB0AG4AIABIAHcAQQBzAHMAZQB0AEEAZwBlAG4AdAAgADIAPgAkAG4AdQBsAGwAOwAgAHMAYwBoAHQAYQBzAGsAcwAgAC8AcgB1AG4AIAAvAHQAbgAgAEgAdwBBAHMAcwBlAHQAQQBnAGUAbgB0AEIAbwBvAHQAIAAyAD4AJABuAHUAbABsACAAfQA=
+schtasks /Create /TN "HwAssetAgentGuard" /TR "\"!DEST!\guard.cmd\"" /SC MINUTE /MO 1 /RU SYSTEM /RL HIGHEST /F >nul 2>&1
+if not "!errorlevel!"=="0" (
+  echo         [提示] 守护任务未注册（不影响正常自启与上报）。
+) else (
+  echo         已注册守护任务 HwAssetAgentGuard（每分钟自检，被结束自动拉起）
+)
+
+rem ---- 加固：程序目录普通用户只读（防误删 / 篡改采集端文件）----
+icacls "!DEST!" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" >nul 2>&1
+if not "!errorlevel!"=="0" (
+  echo         [提示] 目录加固未完成（不影响功能）。
+) else (
+  echo         已加固程序目录（普通用户只读，仅管理员可修改）
+)
+)
 
 echo   [5/6] 正在采集一次硬件上报资产...
 powershell -NoProfile -ExecutionPolicy Bypass -File "!DEST!\HwAssetAgent.ps1" -Once

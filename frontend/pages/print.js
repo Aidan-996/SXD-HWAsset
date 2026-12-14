@@ -14,7 +14,7 @@ function labelHtml(it) {
   let sn = sys.serial && sys.serial !== 'Default string' ? sys.serial : (d.mac || '');
   return `<div class="label">
     <div class="lb-head">
-      <span class="lb-brand">苏州首鑫达 · IT 资产</span>
+      <span class="lb-brand">美特隆 · IT 资产</span>
       <span class="lb-type">${esc(d.deviceType || asset.type || '设备')}</span>
     </div>
     <div class="lb-body">

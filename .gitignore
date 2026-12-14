@@ -23,3 +23,11 @@ v41test/
 v42test/
 tests/shots/
 tests/*.png
+
+# 本地部署产物（含采集密钥，勿入库）
+agent.zip
+frontend/agent.zip
+frontend/*.cmd
+# 测试实例
+v42test/
+v41test/

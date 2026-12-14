@@ -62,6 +62,7 @@ module.exports = function createApp(ctx) {
     app, config, aux, VERSION, audit: auth.audit, clientIp: auth.clientIp,
     publicUser: auth.publicUser, userOf: auth.userOf, sidOf: auth.sidOf,
     requireAuth: auth.requireAuth, loginFails: auth.loginFails, loginLocked: auth.loginLocked,
+    LOGIN_MAX_FAIL: auth.LOGIN_MAX_FAIL, LOGIN_LOCK_MS: auth.LOGIN_LOCK_MS,
     SESSION_TTL: auth.SESSION_TTL,
   });
 

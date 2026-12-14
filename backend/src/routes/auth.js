@@ -6,7 +6,7 @@ const ROUTE_PERMS = require('../lib/route-perms');
 
 module.exports = function mount(ctx) {
   const { app, config, aux, VERSION, audit, clientIp, publicUser, userOf, sidOf,
-    requireAuth, loginFails, loginLocked, SESSION_TTL } = ctx;
+    requireAuth, loginFails, loginLocked, LOGIN_MAX_FAIL, LOGIN_LOCK_MS, SESSION_TTL } = ctx;
 
 app.get('/api/ping', (req, res) => res.json({
   ok: true,

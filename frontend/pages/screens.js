@@ -144,6 +144,7 @@ async function renderScreenDetail(id) {
       <button class="btn btn-sm" id="monFull">${ico('monitor', 14)} 全屏回放</button>
       <button class="btn btn-sm" id="monSaveFrame">${ico('download', 14)} 下载本帧</button>
       <button class="btn btn-sm" id="monExport">${ico('download', 14)} 下载全天ZIP</button>
+      <button class="btn btn-sm" id="monVideo">${ico('download', 14)} 导出MP4</button>
       <button class="btn btn-sm" id="monLive">${ico('wifi', 14)} 看最新</button>
     </div>
     <div class="mon-stage" id="monStage">
@@ -185,6 +186,26 @@ async function renderScreenDetail(id) {
     a.href = '/api/screens/' + encodeURIComponent(MON.id) + '/export?date=' + MON.day;
     a.download = '';
     document.body.appendChild(a); a.click(); a.remove();
+  });
+  $('#monVideo').addEventListener('click', async () => {
+    if (!MON.day) { toast('还没有可选的日期'); return; }
+    toast('正在生成全天 MP4 录像，约需 30 秒~2 分钟，请勿关闭页面…');
+    try {
+      const r = await fetch('/api/screens/' + encodeURIComponent(MON.id) + '/video?date=' + MON.day);
+      if (!r.ok) {
+        let m = 'MP4 生成失败';
+        try { m = (await r.json()).error || m; } catch (_) {}
+        toast(m); return;
+      }
+      const b = await r.blob();
+      const host = (dev.hostname || MON.id || 'screen').replace(/[\\/:*?"<>|]/g, '_');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = '录屏_' + host + '_' + MON.day.slice(0, 4) + '-' + MON.day.slice(4, 6) + '-' + MON.day.slice(6, 8) + '.mp4';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+      toast('MP4 已生成，开始下载');
+    } catch (e) { toast('MP4 生成失败：网络错误'); }
   });
   $('#monFull').addEventListener('click', () => openMonFull(dev));
   $('#monStage').addEventListener('dblclick', () => openMonFull(dev));

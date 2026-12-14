@@ -1,7 +1,12 @@
 @echo off
 setlocal EnableExtensions
-title Ó²¼ş×Ê²ú¹ÜÀí - Ğ¶ÔØ²É¼¯¶Ë
+title Ó²¼ş×Ê²ú¹ÜÀí - Ğ¶ÔØ²É¼¯¶Ë£¨IT ×¨ÓÃ£©
 chcp 936 >nul
+
+rem ============================================================
+rem  IT ×¨ÓÃĞ¶ÔØ½Å±¾£ºĞèÒª ¹ÜÀíÔ±È¨ÏŞ + IT ½âËøÂë
+rem  ÓÃ·¨£ºÓÒ¼üÒÔ¹ÜÀíÔ±Éí·İÔËĞĞºóÊäÈë½âËøÂë£»»òÃüÁîĞĞ uninstall.bat ½âËøÂë
+rem ============================================================
 
 net session >nul 2>&1
 if errorlevel 1 (
@@ -10,9 +15,34 @@ if errorlevel 1 (
   exit /b 1
 )
 
+set "UNLOCK_HASH=7d40b4cf4f7066fedb0aadc99b9cf324f6166d794d97b871454d023eb9a390a5"
+set "CODE=%~1"
+if not defined CODE set /p "CODE=  ÇëÊäÈë IT ½âËøÂë£¨ÁªÏµ IT ¹ÜÀíÔ±»ñÈ¡£©: "
+
+set /a TRY=1
+:checkcode
+powershell -NoProfile -Command "exit ([int](-not ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes('%CODE%'))).Replace('-','').ToLower() -eq '%UNLOCK_HASH%')))" >nul 2>&1
+if errorlevel 1 (
+  set /a TRY+=1
+  if %TRY% gtr 3 (
+    echo.
+    echo   [¾Ü¾ø] ½âËøÂë´íÎó£¬ÒÑÈ¡ÏûĞ¶ÔØ¡£ÈçÈ·ĞèĞ¶ÔØÇëÁªÏµ IT ¹ÜÀíÔ±¡£
+    pause
+    exit /b 1
+  )
+  echo   ½âËøÂë´íÎó£¨µÚ %TRY% ´Î£¬¹² 3 ´Î»ú»á£©¡£
+  set /p "CODE=  ÇëÖØĞÂÊäÈë IT ½âËøÂë: "
+  goto checkcode
+)
+
+echo   ½âËø³É¹¦£¬¿ªÊ¼Ğ¶ÔØ...
+
+echo   ÕıÔÚÒÆ³ıÊØ»¤ÈÎÎñ...
+schtasks /Delete /TN "HwAssetAgentGuard" /F >nul 2>&1
+
 echo   ÕıÔÚÍ£Ö¹²É¼¯¶Ë...
 schtasks /End /TN "HwAssetAgent" >nul 2>&1
-rem ²É¼¯¶ËÊÇÒÔÒş²Ø´°¿Ú·½Ê½ÔËĞĞµÄ£¬´°¿Ú±êÌâ²»µÈÓÚ½Å±¾Ãû£¬±ØĞë°´ÃüÁîĞĞÆ¥Åä½ø³Ì
+rem ²É¼¯¶ËÊÇÒÔÒş²Ø´°¿Ú·½Ê½ÔËĞĞµÄ£¬±ØĞë°´ÃüÁîĞĞÆ¥Åä½ø³Ì
 powershell -NoProfile -Command "$me=$PID; for($i=0;$i -lt 10;$i++){ $p=@(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $me -and $_.CommandLine -like '*HwAssetAgent.ps1*' }); if($p.Count -eq 0){ exit 0 }; $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Seconds 1 }; exit 1" 2>nul
 if errorlevel 1 (
   echo   [¾¯¸æ] ÈÔÓĞ²É¼¯¶Ë½ø³ÌÎ´ÄÜ½áÊø£¬ÇëÊÖ¶¯ÔÚÈÎÎñ¹ÜÀíÆ÷½áÊø powershell.exe¡£
@@ -20,6 +50,10 @@ if errorlevel 1 (
 
 echo   ÕıÔÚÉ¾³ı¿ª»ú×ÔÆôÈÎÎñ...
 schtasks /Delete /TN "HwAssetAgent" /F >nul 2>&1
+schtasks /Delete /TN "HwAssetAgentBoot" /F >nul 2>&1
+
+echo   ÕıÔÚÉ¾³ıµÇÂ¼Æô¶¯Ïî...
+powershell -NoProfile -Command "Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Startup')) 'HwAssetAgent.lnk') -Force -ErrorAction SilentlyContinue" 2>nul
 
 echo   ÕıÔÚÇåÀí³ÌĞòÎÄ¼ş...
 if exist "%ProgramData%\HwAsset" rmdir /s /q "%ProgramData%\HwAsset" >nul 2>&1
@@ -36,3 +70,4 @@ if exist "%ProgramData%\HwAsset" echo   [ÌáÊ¾] ³ÌĞòÄ¿Â¼ÈÔ´æÔÚ£¬¿ÉÄÜ±»Õ¼ÓÃ£¬ÇëÖØÆ
 echo.
 pause
 exit /b 0
+

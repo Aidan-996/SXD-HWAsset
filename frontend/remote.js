@@ -152,6 +152,7 @@ function rdOpen(sess, hostname) {
         </button>
         <button class="btn btn-sm" id="rdText" ${canPerm('remote.control') ? '' : 'disabled'}>发送文字</button>
         <button class="btn btn-sm" id="rdFull">全屏</button>
+        <button class="btn btn-sm" id="rdShot">截屏保存</button>
         <button class="btn btn-sm btn-danger" id="rdEnd">结束协助</button>
       </div>
     </div>
@@ -171,6 +172,23 @@ function rdOpen(sess, hostname) {
     RD.fpsCount++;
     const wait = $('#rdWait');
     if (wait) wait.remove();
+  });
+  $('#rdShot').addEventListener('click', async () => {
+    if (!RD.blobUrl) { toast('还没有画面可截取'); return; }
+    try {
+      const b = await (await fetch(RD.blobUrl)).blob();
+      const host = ((RD.session && (RD.session.hostname || RD.session.deviceId)) || 'remote').replace(/[\\/:*?"<>|]/g, '_');
+      const t = new Date();
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const name = '远程截屏_' + host + '_' + t.getFullYear() + pad2(t.getMonth() + 1) + pad2(t.getDate())
+        + '-' + pad2(t.getHours()) + pad2(t.getMinutes()) + pad2(t.getSeconds()) + '.jpg';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('已保存当前远程画面');
+    } catch (_) { toast('截屏失败'); }
   });
 
   $('#rdEnd').addEventListener('click', () => rdClose());

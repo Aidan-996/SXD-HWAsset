@@ -452,6 +452,74 @@ module.exports = function mountMonitor(ctx) {
     res.setHeader('Content-Length', zip.length);
     res.send(zip);
   });
+  /* ---------------- 管理端：全天回放导出 MP4 录像 ---------------- */
+  app.get('/api/screens/:id/video', canWatch, (req, res) => {
+    const id = safeId(req.params.id);
+    const day = String(req.query.date || dayKey());
+    if (!/^\d{8}$/.test(day)) return res.status(400).json({ ok: false, error: '日期格式错误' });
+    const dir = path.join(SCREEN_DIR, id, day);
+    if (!fs.existsSync(dir)) return res.status(404).json({ ok: false, error: '这一天没有回放记录' });
+    const files = fs.readdirSync(dir).filter((f) => /\.jpg$/i.test(f)).sort();
+    if (files.length < 2) return res.status(404).json({ ok: false, error: '帧数不足，无法生成录像' });
+    const FF = '/usr/local/bin/ffmpeg';
+    if (!fs.existsSync(FF)) return res.status(501).json({ ok: false, error: '服务器未安装 ffmpeg，无法生成 MP4' });
+    const maxGap = Math.max(1, Math.min(120, Number(req.query.gap) || 30));
+    const tsOf = (f) => {
+      const t = String(f).replace(/\D/g, '').slice(0, 6);
+      return t.length === 6 ? Number(t.slice(0, 2)) * 3600 + Number(t.slice(2, 4)) * 60 + Number(t.slice(4, 6)) : null;
+    };
+    const tmp = require('os').tmpdir();
+    const listF = path.join(tmp, 'hwa_video_' + id + '_' + day + '.txt');
+    const outF = path.join(tmp, 'hwa_video_' + id + '_' + day + '.mp4');
+    try {
+      const lines = [];
+      for (let i = 0; i < files.length; i++) {
+        let dur = '';
+        if (i + 1 < files.length) {
+          const a = tsOf(files[i]), b = tsOf(files[i + 1]);
+          const gap = (a != null && b != null && b > a) ? b - a : 1;
+          dur = '\nduration ' + Math.min(Math.max(gap, 0.5), maxGap);
+        }
+        lines.push("file '" + path.join(dir, files[i]) + "'" + dur);
+      }
+      lines.push("file '" + path.join(dir, files[files.length - 1]) + "'\nduration 1");
+      fs.writeFileSync(listF, lines.join('\n'));
+    } catch (e) {
+      return res.status(500).json({ ok: false, error: '生成清单失败：' + e.message });
+    }
+    const cp = require('child_process');
+    const proc = cp.spawn(FF, ['-y', '-f', 'concat', '-safe', '0', '-i', listF,
+      '-c:v', 'libx264', '-r', '10', '-pix_fmt', 'yuv420p', '-vf', 'scale=1280:-2', outF],
+      { stdio: ['ignore', 'ignore', 'ignore'] });
+    let done = false;
+    proc.on('error', () => {
+      if (done) return; done = true;
+      try { fs.unlinkSync(listF); } catch (_) {}
+      res.status(501).json({ ok: false, error: 'ffmpeg 启动失败' });
+    });
+    proc.on('close', (code) => {
+      if (done) return; done = true;
+      fs.unlink(listF, () => {});
+      const okFile = fs.existsSync(outF) && fs.statSync(outF).size > 0;
+      if (code !== 0 || !okFile) {
+        try { fs.unlinkSync(outF); } catch (_) {}
+        return res.status(500).json({ ok: false, error: 'MP4 生成失败（ffmpeg 退出码 ' + code + '）' });
+      }
+      const dev = store.get ? store.get(id) : null;
+      const host = (dev && dev.hostname) || id;
+      audit(req, 'screen_video', { type: 'device', id, name: host },
+        '导出屏幕录像 MP4 ' + day + '（' + files.length + ' 帧）');
+      const dl = 'screen_video_' + id + '_' + day + '.mp4';
+      const dlUtf8 = '录屏_' + String(host).replace(/[\\/:*?"<>|]/g, '_') + '_' + day + '.mp4';
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Disposition',
+        'attachment; filename="' + dl + '"; filename*=UTF-8\'\'' + encodeURIComponent(dlUtf8));
+      res.setHeader('Content-Length', fs.statSync(outF).size);
+      const stream = fs.createReadStream(outF);
+      stream.pipe(res);
+      stream.on('close', () => { try { fs.unlinkSync(outF); } catch (_) {} });
+    });
+  });
   function clockText(ts) {
     const d = new Date(ts);
     return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());

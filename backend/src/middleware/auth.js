@@ -150,5 +150,6 @@ setInterval(() => {
   return {
     SESSION_TTL, parseCookies, sidOf, sessionOf, userOf, publicUser, clientIp,
     requireAuth, requireRole, requirePerm, requireWrite, audit, loginFails, loginLocked,
+    LOGIN_MAX_FAIL, LOGIN_LOCK_MS,
   };
 };

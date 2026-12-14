@@ -458,13 +458,13 @@ button.btn-primary:hover::before, a.btn-primary:hover::before, .qbtn.primary:hov
 
 /* ---------- 分组标题 ---------- */
 .nav-group{
-  font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;
-  color:rgba(203,213,225,.38);padding:14px 14px 6px;margin-top:4px;
+  display:flex;align-items:center;gap:8px;
+  font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;
+  color:rgba(148,163,184,.42);padding:16px 10px 5px;margin-top:4px;
   user-select:none;
 }
-.nav-group:first-child{padding-top:4px;margin-top:0}
-
-/* 分组之后菜单项稍微收紧间距 */
+.nav-group::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,rgba(148,163,184,.16),transparent)}
+.nav-group:first-child{padding-top:2px;margin-top:0}
 .nav-group + a{margin-top:0}
 
 /* ---------- 设置：二级导航 ---------- */
