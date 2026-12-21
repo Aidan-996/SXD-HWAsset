@@ -1,0 +1,31 @@
+/* 左侧导航：菜单独立滚动，偏好入口保持可见。 */
+.sidebar .nav > * { flex-shrink:0 }
+.sidebar .nav .nav-pref-off, .sidebar .nav .nav-pref-leaf .nav-caret { display:none !important }
+.sidebar .nav-pref-foot { flex:none; margin:8px 2px 0; padding-top:9px; border-top:1px solid rgba(148,163,184,.18) }
+#navCustomize:not([hidden]) {
+  display:flex; align-items:center; width:100%; gap:10px; padding:10px 12px; border:0; border-radius:9px;
+  color:#c7d2ec; background:rgba(148,163,184,.1); font:inherit; font-size:13px; cursor:pointer;
+}
+#navCustomize svg:last-child { margin-left:auto; color:#99acd1 }
+#navCustomize:hover, #navCustomize:focus-visible { color:white; background:rgba(110,140,245,.22) }
+.nav-pref-sheet .modal-body { padding-top:14px; padding-bottom:16px; background:var(--panel-2) }
+.np-list { display:grid; gap:10px }
+.np-group { border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden }
+.np-header, .np-header label, .np-item { display:flex; align-items:center; gap:9px }
+.np-header { justify-content:space-between; padding:9px 14px; border-bottom:1px solid var(--line-2); font-size:13px; font-weight:650; color:var(--text) }
+.np-header small, .np-count { color:var(--muted); font-size:12px; font-weight:400; font-variant-numeric:tabular-nums }
+.np-header label, .np-item { cursor:pointer; min-height:24px }
+.np-grid, .np-sub { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 4px }
+.np-grid { padding:6px }
+.np-sub { grid-column:1/-1; background:var(--panel-2); border-radius:8px; padding:3px 0; margin:0 0 1px }
+.np-item { padding:7px 8px; border-radius:7px; font-size:13px; color:var(--text) }
+.np-sub .np-item { font-size:12px }
+.np-item:hover, .np-item:focus-within { background:var(--brand-soft) }
+.np-list input[type=checkbox] { appearance:auto; width:16px; height:16px; flex:none; margin:0; accent-color:var(--brand); cursor:pointer }
+.np-item input:disabled, .np-item input:disabled + span { cursor:not-allowed; opacity:.45 }
+.nav-pref-sheet .modal-foot { align-items:center; gap:10px }
+.nav-pref-sheet .np-reset { margin-right:auto; color:var(--muted) }
+@media(max-width:570px){
+  .np-grid, .np-sub { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .nav-pref-sheet .np-count { display:none }
+}

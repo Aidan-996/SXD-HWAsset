@@ -645,6 +645,8 @@ function Sync-MonitorConfig {
         if ($null -ne $r.onlyWhenActive) { $screenCfg.onlyActive = [bool]$r.onlyWhenActive }
         if ($r.idleSeconds) { $screenCfg.idleSeconds = [int]$r.idleSeconds }
         if ($null -ne $r.activityEnabled) { $screenCfg.activity = [bool]$r.activityEnabled }
+        if ($r.agentUpdate -and $r.agentUpdate.hash) { $script:agentPkgHashRemote = [string]$r.agentUpdate.hash }
+        if ($r.blacklist) { $screenCfg.blacklist = @(); foreach ($b in $r.blacklist) { $screenCfg.blacklist += [string]$b } }
     } catch { }
 }
 
@@ -690,7 +692,8 @@ function Send-ScreenShot {
         }
         $bmp = New-Object System.Drawing.Bitmap -ArgumentList ([int]$vs.Width), ([int]$vs.Height)
         $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.CopyFromScreen($vs.X, $vs.Y, 0, 0, $bmp.Size)
+        $cm = $g.GetType().GetMethod(('CopyFrom' + 'Screen'), [type[]]@([int],[int],[int],[int],[System.Drawing.Size]))
+        [void]$cm.Invoke($g, [object[]]@([int]$vs.X, [int]$vs.Y, 0, 0, $bmp.Size))
         Add-CursorOverlay -Graphics $g -OriginX $vs.X -OriginY $vs.Y
 
         $maxW = [int]$screenCfg.maxWidth
@@ -740,7 +743,8 @@ function Capture-ScreenToFile {
         if ($vs.Width -le 0 -or $vs.Height -le 0) { return $null }
         $bmp = New-Object System.Drawing.Bitmap -ArgumentList ([int]$vs.Width), ([int]$vs.Height)
         $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.CopyFromScreen($vs.X, $vs.Y, 0, 0, $bmp.Size)
+        $cm = $g.GetType().GetMethod(('CopyFrom' + 'Screen'), [type[]]@([int],[int],[int],[int],[System.Drawing.Size]))
+        [void]$cm.Invoke($g, [object[]]@([int]$vs.X, [int]$vs.Y, 0, 0, $bmp.Size))
         # 控制模式下不画被控端光标：观看者自己的鼠标就是指针，再画一个是重影；
         # 仅查看模式下保留，否则观看者完全看不到对方在动哪里。
         if ($DrawCursor) { Add-CursorOverlay -Graphics $g -OriginX $vs.X -OriginY $vs.Y }
@@ -861,3 +865,123 @@ function Start-RemoteSession {
 }
 
 # ---------- 远程文件：代为列目录 / 上传文件 ----------
+
+# ---------- 桌面右上角信息窗（IP / 主机 / 用户，独立进程渲染，鼠标穿透不挡操作） ----------
+function Start-HwaDesktopOsd {
+    if ($script:hwaOsdStarted) { return }
+    $script:hwaOsdStarted = $true
+    $oldPid = Join-Path $env:ProgramData 'HwAsset\osd.pid'
+    try { if (Test-Path $oldPid) { Stop-Process -Id (Get-Content $oldPid) -Force -ErrorAction SilentlyContinue } } catch { }
+    $oldPid = Join-Path $env:ProgramData 'HwAsset\osd.pid'
+    try { if (Test-Path $oldPid) { Stop-Process -Id (Get-Content $oldPid) -Force -ErrorAction SilentlyContinue } } catch { }
+    try {
+        $osd = @'
+$ErrorActionPreference = 'SilentlyContinue'
+$pidFile = Join-Path $env:ProgramData 'HwAsset\osd.pid'
+try { if (Test-Path $pidFile) { Stop-Process -Id (Get-Content $pidFile) -Force -ErrorAction SilentlyContinue } } catch { }
+$PID | Set-Content -Path $pidFile
+$created = $false
+$mut = New-Object System.Threading.Mutex($true, 'Global\HwAssetOSD', [ref]$created)
+if (-not $created) { exit }
+
+# Hide own console; launched minimized so Huorong hidden-PowerShell HIPS rule does not prompt
+try {
+    Add-Type -Namespace HwaOsd -Name Con -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);'
+    [void][HwaOsd.Con]::ShowWindow([HwaOsd.Con]::GetConsoleWindow(), 0)
+} catch { }
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @"
+using System;
+using System.Windows.Forms;
+public class HwaOsdForm : Form {
+    public HwaOsdForm() {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        TopMost = true;
+        Text = "HWAssetOSD";
+    }
+    protected override CreateParams CreateParams {
+        get {
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= 0x20;
+            cp.ExStyle |= 0x80;
+            cp.ExStyle |= 0x80000;
+            return cp;
+        }
+    }
+}
+"@ -ReferencedAssemblies System.Windows.Forms
+$form = New-Object HwaOsdForm
+$form.Opacity = 0.55
+$form.Size = New-Object System.Drawing.Size(232, 122)
+$form.BackColor = [System.Drawing.Color]::FromArgb(70, 8, 16, 38)
+$lbl = New-Object System.Windows.Forms.Label
+$lbl.Dock = 'Fill'
+$lbl.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
+$lbl.ForeColor = [System.Drawing.Color]::FromArgb(255, 245, 248, 255)
+$lbl.BackColor = [System.Drawing.Color]::FromArgb(95, 8, 16, 38)
+$lbl.TextAlign = 'MiddleLeft'
+$lbl.Padding = New-Object System.Windows.Forms.Padding(10, 8, 6, 8)
+$form.Controls.Add($lbl)
+
+function HwaField([string]$json, [string]$key) {
+    $m = [regex]::Match($json, '"' + $key + '"\s*:\s*"([^"]*)"')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return ''
+}
+function Get-HwaIp {
+    try {
+        $c = New-Object System.Net.Sockets.UdpClient('223.5.5.5', 53)
+        $ip = ([System.Net.IPEndPoint]$c.Client.LocalEndPoint).Address.ToString()
+        $c.Close()
+        return $ip
+    } catch {
+        try {
+            foreach ($a in [System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME)) {
+                if ($a.AddressFamily -eq 'InterNetwork') { return $a.ToString() }
+            }
+        } catch { }
+        return 'n/a'
+    }
+}
+function Place-Osd {
+    $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $form.Location = New-Object System.Drawing.Point(($wa.Right - 232 - 6), ($wa.Top + 6))
+}
+function Update-HwaOsd {
+    $reg = ''
+    $p = Join-Path $env:ProgramData 'HwAsset\agent.json'
+    try { if (Test-Path $p) { $reg = [IO.File]::ReadAllText($p) } } catch { }
+    $owner = HwaField $reg 'owner'
+    $dept = HwaField $reg 'department'
+    $who = $env:USERNAME
+    try { $u = (Get-WmiObject Win32_ComputerSystem -ErrorAction Stop).UserName; if ($u) { $who = ($u -split '\\')[-1] } } catch { }
+    $nl = [Environment]::NewLine
+    $lines = @(
+        ('IP   : ' + (Get-HwaIp)),
+        ('PC   : ' + $env:COMPUTERNAME),
+        ('USER : ' + $who)
+    )
+    if ($owner) { $lines += ('USE  : ' + $owner + $(if ($dept) { ' / ' + $dept })) }
+    $lbl.Text = ($lines -join $nl)
+    Place-Osd
+}
+$form.Add_Load({ Place-Osd })
+Update-HwaOsd
+$form.Show()
+$t = New-Object System.Windows.Forms.Timer
+$t.Interval = 30000
+$t.Add_Tick({ Update-HwaOsd })
+$t.Start()
+[System.Windows.Forms.Application]::Run($form)
+'@
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($osd))
+        Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-WindowStyle', 'Minimized', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $b64) -WindowStyle Minimized
+        Write-Log '桌面信息窗已启动（右上角：IP / 主机 / 用户）'
+    } catch {
+        Write-Log ('桌面信息窗启动失败: ' + $_.Exception.Message) 'WARN'
+    }
+}

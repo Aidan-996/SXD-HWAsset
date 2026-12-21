@@ -68,6 +68,10 @@ function handleMessage(msg) {
     if (state.route.name === 'thermal' && window.__thermalReload) window.__thermalReload();
   } else if (msg.type === 'alert-read') {
     refreshAlertDot();
+  } else if (msg.type === 'agent-event') {
+    toast('\ud83d\udce2 ' + (msg.hostname || '设备') + '：' + (msg.text || ''), 'warn', 9000);
+    refreshAlertDot();
+    if (state.route.name === 'logs') renderLogsView();
   } else if (msg.type === 'removed') {
     state.devices = state.devices.filter((d) => d.id !== msg.id);
     updateNav();

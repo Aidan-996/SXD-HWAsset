@@ -1,5 +1,6 @@
 /* ------------------------- 登录 ------------------------- */
 function showLogin() {
+  if (typeof navPreferences !== 'undefined') navPreferences.dismiss();
   $('#login').classList.remove('hidden');
   $('#app').classList.add('hidden');
   setTimeout(() => $('#loginUser') && $('#loginUser').focus(), 60);
@@ -124,7 +125,7 @@ async function syncMyPerms() {
     if (s.routePerms) state.routePerms = s.routePerms;
     const a = JSON.stringify((state.user && state.user.perms) || []);
     const b = JSON.stringify(s.user.perms || []);
-    if (a === b && state.user && s.user.role === state.user.role) return;
+    if (a === b && state.user && s.user.id === state.user.id && s.user.role === state.user.role) return;
     state.user = s.user;
     applyRoleUI();
     const ae = document.activeElement;
@@ -158,6 +159,7 @@ function applyRoleUI() {
   $$('[data-admin-only]').forEach((el) => el.classList.toggle('hidden', !isAdmin()));
 
   const u = state.user || {};
+  if (typeof navPreferences !== 'undefined') navPreferences.apply();
   const av = $('#meAvatar');
   const nm = $('#meName');
   const rl = $('#meRole');

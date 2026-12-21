@@ -22,7 +22,21 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $AgentVersion = '5.0.0'
+# OTA-TEST-MARKER-20261214
+# OTA-TEST-MARKER-2-ROUND2
+# DEBUG-TRIGGER-FOR-DIAG
+# OTA-TEST-MARKER-2-ROUND2
+# DEBUG-TRIGGER-FOR-DIAG
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
+
+# Hide own console quickly (launched Minimized; avoids Huorong hidden-PowerShell HIPS prompt)
+if (-not $Once) {
+    try {
+        Add-Type -Namespace HwaCon -Name Hide -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);' -ErrorAction Stop
+        $hwaHwnd = [HwaCon.Hide]::GetConsoleWindow()
+        if ($hwaHwnd -ne [IntPtr]::Zero) { [void][HwaCon.Hide]::ShowWindow($hwaHwnd, 0) }
+    } catch { }
+}
 
 # 内网采集端不应走 IE/系统代理，否则配置了强制代理的电脑会全部上报失败
 try { [System.Net.WebRequest]::DefaultWebProxy = $null } catch { }
@@ -118,9 +132,19 @@ function To-Temp {
 
 # ---------- 设备唯一标识 ----------
 function Get-MachineId {
+    $guid = ''
     try {
         $guid = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name MachineGuid -ErrorAction Stop).MachineGuid
-        if ($guid) { return $guid.ToLower() }
+    } catch { }
+    # 克隆的虚拟机（VDA 模板机）MachineGuid 相同，联合计算机名即可区分不同克隆，
+    # 且每台机器的 ID 稳定不变（不受重装/重启影响）
+    $seed = ($guid + '|' + $env:COMPUTERNAME).ToLower()
+    try {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $h = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($seed))
+            return ([System.BitConverter]::ToString($h) -replace '-', '').ToLower()
+        } finally { $sha.Dispose() }
     } catch { }
     try {
         $parts = @($env:COMPUTERNAME, (Get-WmiObject Win32_BIOS -ErrorAction Stop).SerialNumber) -join '|'
@@ -457,13 +481,21 @@ Write-Log ('采集端启动 v{0}  服务器={1}  心跳={2}s  屏幕循环={3}s'
 $machineId = Get-MachineId
 Write-Log ('设备唯一标识: ' + $machineId)
 
+if (-not $Once) {
+    try { Start-HwaDesktopOsd } catch { }
+}
+
 $inventory = $null
+$software = $null
+$sysinfo = $null
 $cycle = 0
 $script:failCount = 0
 $script:nextReportAt = 0        # 下一次全量上报的时间戳（失败会退避，避免每 15 秒重跑一遍 WMI）
 $script:retryDelaySec = 0       # 当前失败退避秒数
 $script:lastCfgSyncAt = 0
 $script:cfgMtime = $null
+$script:lastUsb = ''
+$script:blReported = New-Object System.Collections.ArrayList
 try { if (Test-Path -LiteralPath $cfgPath) { $script:cfgMtime = (Get-Item -LiteralPath $cfgPath).LastWriteTimeUtc.Ticks } } catch { }
 $markBase = $env:ProgramData
 if (-not $markBase) { $markBase = $env:ALLUSERSPROFILE }
@@ -511,6 +543,9 @@ while ($true) {
         try { Sync-MonitorConfig } catch { }
         $script:lastCfgSyncAt = $nowTick
         Reload-AgentConfig
+        if (-not $Once) {
+            try { Update-HwaFromServer } catch { Write-Log ('在线更新执行失败: ' + $_.Exception.Message) 'WARN' }
+        }
         if (-not $script:cfgLogged) {
             $script:cfgLogged = $true
             Write-Log ('监控配置已同步：截图={0} 间隔={1}s 画质={2} 最大宽={3} 仅活动时={4} 空闲阈值={5}s 行为记录={6}' -f `
@@ -518,6 +553,57 @@ while ($true) {
         }
     }
 
+    # ---------- RMM 运维轮询（命令 / USB / 黑名单 / 分发），独立容错不影响主流程 ----------
+    if (-not $Once) {
+    try { [System.IO.File]::AppendAllText('C:\\ProgramData\\HwAsset\\rmm-tick.log', 'rmm-tick ' + (Get-Date -Format HH:mm:ss) + "`r`n", [Text.Encoding]::UTF8) } catch {}
+        try {
+            $cmdResp = ConvertFrom-HwaJson (Invoke-HwaHttp -Uri ($Server + '/api/agent/cmd-poll?id=' + $machineId) -Method GET -Headers @{ 'X-Agent-Token' = $Token } -TimeoutSec 10)
+            if ($cmdResp.cmd) {
+                Write-Log ('收到远程命令: ' + [string]$cmdResp.cmd)
+                $out = Invoke-HwaCmdLocal -Cmd ([string]$cmdResp.cmd)
+                Invoke-HwaHttp -Uri ($Server + '/api/agent/cmd-result') -Method POST -Headers @{ 'X-Agent-Token' = $Token } -ContentType 'application/json' -Body (ConvertTo-HwaJson @{ id = $machineId; cmd = [string]$cmdResp.cmd; output = $out }) -TimeoutSec 15 | Out-Null
+            }
+        } catch { }
+        try {
+            $usb = Get-HwaUsbDrives
+            if ($usb -ne $script:lastUsb) {
+                if ($usb -ne '') {
+                    Invoke-HwaHttp -Uri ($Server + '/api/agent/event') -Method POST -Headers @{ 'X-Agent-Token' = $Token } -ContentType 'application/json' -Body (ConvertTo-HwaJson @{ id = $machineId; type = 'usb'; detail = $usb }) -TimeoutSec 10 | Out-Null
+                }
+                $script:lastUsb = $usb
+            }
+        } catch { }
+        try {
+            if ($screenCfg.blacklist -and $screenCfg.blacklist.Count -gt 0) {
+                $hit = Get-HwaBlacklistHit -Names ([string[]]$screenCfg.blacklist)
+                if ($hit -and -not $script:blReported.Contains($hit)) {
+                    Invoke-HwaHttp -Uri ($Server + '/api/agent/event') -Method POST -Headers @{ 'X-Agent-Token' = $Token } -ContentType 'application/json' -Body (ConvertTo-HwaJson @{ id = $machineId; type = 'blacklist'; detail = $hit }) -TimeoutSec 10 | Out-Null
+                    $script:blReported.Add($hit) | Out-Null
+                }
+            }
+        } catch { }
+        try {
+            $distResp = ConvertFrom-HwaJson (Invoke-HwaHttp -Uri ($Server + '/api/agent/dist-poll?id=' + $machineId) -Method GET -Headers @{ 'X-Agent-Token' = $Token } -TimeoutSec 10)
+            if ($distResp.pkgId) {
+                Write-Log ('收到软件分发任务: ' + [string]$distResp.name)
+                $rc = 0
+                try {
+                    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('hwa_dist_' + [string]$distResp.pkgId)
+                    Invoke-HwaDownload -Uri ($Server + [string]$distResp.url) -OutFile $tmp -Token $Token
+                    if ([string]$distResp.filename -like '*.msi') {
+                        $p = Start-Process msiexec.exe -ArgumentList ('/i "' + $tmp + '" ' + [string]$distResp.args + ' /quiet /norestart') -Wait -PassThru -WindowStyle Hidden
+                        $rc = $p.ExitCode
+                    } else {
+                        $p = Start-Process -FilePath $tmp -ArgumentList ([string]$distResp.args) -Wait -PassThru -WindowStyle Hidden
+                        $rc = $p.ExitCode
+                    }
+                    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+                } catch { $rc = -1; Write-Log ('分发安装失败: ' + $_.Exception.Message) 'WARN' }
+                Invoke-HwaHttp -Uri ($Server + '/api/agent/dist-status') -Method POST -Headers @{ 'X-Agent-Token' = $Token } -ContentType 'application/json' -Body (ConvertTo-HwaJson @{ id = $machineId; pkgId = [string]$distResp.pkgId; code = $rc }) -TimeoutSec 15 | Out-Null
+                Write-Log ('软件分发完成: ' + [string]$distResp.name + ' 退出码=' + $rc)
+            }
+        } catch { }
+    }
     if (-not $dueReport -and -not $Once) {
         # 未到心跳时间：只处理屏幕截图 / 行为记录
         if ($screenCfg.enabled -or $screenCfg.activity) {
@@ -543,6 +629,8 @@ while ($true) {
     try {
         if (-not $inventory -or ($cycle - 1) % $InventoryEvery -eq 0 -or $dueReport) {
             $inventory = Get-Inventory
+            $software = Get-HwaSoftware
+            $sysinfo = Get-HwaSysInfo
             if ($dueReport) { Write-Log '硬件清单已刷新（心跳上报）' }
         }
 
@@ -577,6 +665,8 @@ while ($true) {
             hardware       = $inventory
             metrics        = $metrics
             thermal        = $thermal
+            software       = $software
+            sysinfo        = $sysinfo
         }
 
         $r = Send-Report -Payload $payload

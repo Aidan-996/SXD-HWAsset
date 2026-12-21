@@ -51,7 +51,7 @@ module.exports = function mountRemote(ctx) {
       /* 目标帧率给到 12：采集端会按"本帧耗时"自动扣减等待时间，
          性能好的电脑能跑到 10fps 左右，老机器则受自身采集耗时限制，不会硬撑 */
       fps: Math.max(1, Math.min(20, Number(c.fps) || 12)),
-      timeoutSec: Math.max(20, Math.min(600, Number(c.timeoutSec) || 45)),
+      timeoutSec: Math.max(20, Math.min(600, Number(c.timeoutSec) || 120)),
     };
   }
 
@@ -89,6 +89,7 @@ module.exports = function mountRemote(ctx) {
       sid: s.id,
       deviceId: s.deviceId,
       hostname: devHost(s.deviceId),
+      user: (function () { try { const d = store.get(s.deviceId); return (d && d.user) || ''; } catch (e) { return ''; } })(),
       control: !!s.control,
       status: sessionStatus(s),
       startedAt: s.createdAt,
@@ -111,6 +112,8 @@ module.exports = function mountRemote(ctx) {
     if (!s || s.ended) return;
     s.ended = true;
     s.endedAt = Date.now();
+    try { fs.appendFileSync('/tmp/rmm-debug.log', 'ENDED ' + s.id + ' reason=' + reason + ' t=' + new Date().toISOString() + '\n'); } catch (e) {}
+
     s.frame = null;
     s.inputs = [];
     wakeWaiters(s);
@@ -164,6 +167,19 @@ module.exports = function mountRemote(ctx) {
     audit(req, 'remote_start', { type: 'device', id: deviceId, name: devHost(deviceId) },
       s.control ? '发起远程协助（可控制）' : '发起远程协助（仅查看）');
     broadcast({ type: 'remote-start', sid, deviceId });
+    res.json(pub(s));
+  });
+
+  /* 切换当前会话的控制权限（仅拥有 remote.control 的账号可操作） */
+  app.post('/api/remote/:sid/control', requirePerm('remote.control'), (req, res) => {
+    const s = sessions.get(safeId(req.params.sid));
+    if (!s || s.ended) return res.status(404).json({ ok: false, error: '会话已结束' });
+    if (!canSee(s, req.user)) return res.status(403).json({ ok: false, error: '无权操作该远程会话' });
+    s.control = !!(req.body && req.body.control);
+    try {
+      audit(req, 'remote_control', { type: 'device', id: s.deviceId, name: devHost(s.deviceId) },
+        s.control ? '开启远程协助控制' : '关闭远程协助控制（仅查看）');
+    } catch (_) {}
     res.json(pub(s));
   });
 
@@ -329,7 +345,7 @@ module.exports = function mountRemote(ctx) {
   app.post('/api/agent/remote/close', (req, res) => {
     if (!agentOk(req)) return res.status(403).json({ ok: false, error: '采集端密钥无效' });
     const s = sessions.get(safeId((req.body || {}).sid || req.query.sid));
-    if (s) endSession(s, (req.body || {}).reason || 'agent');
+    if (s) { try { fs.appendFileSync('/tmp/rmm-debug.log', 'CLOSE ' + s.id + ' reason=' + ((req.body || {}).reason || 'agent') + ' t=' + new Date().toISOString() + '\n'); } catch (e) {} endSession(s, (req.body || {}).reason || 'agent'); }
     res.json({ ok: true });
   });
 

@@ -1,4 +1,6 @@
 'use strict';
+const fs = require('fs');
+const path = require('path');
 /** 采集端上报与心跳 */
 module.exports = function mount(ctx) {
   const { app, config, store, aux, alertMod, broadcast, summarize, pushUsage, presence } = ctx;
@@ -23,13 +25,35 @@ app.post('/api/report', (req, res) => {
     if (!/^[A-Za-z0-9_\-]{1,64}$/.test(reportId)) {
       return res.status(400).json({ ok: false, error: '设备标识不合法' });
     }
+    const blocked = ctx.identity.check(reportId, body);
+    if (blocked) return res.status(409).json({ ok: false, error: blocked });
     const { device, isNew } = store.upsert(body);
+
+    if (isNew && ctx.identity.adopt) {
+      try {
+        const adopted = ctx.identity.adopt(device) || [];
+        for (const oldId of adopted) broadcast({ type: 'removed', id: oldId });
+        if (adopted.length) {
+          addLogSys('device_link', '设备关联', device.hostname,
+            '新版采集端登记并迁移旧记录：' + adopted.map((x) => String(x).slice(0, 8)).join('、') + ' → ' + String(device.id).slice(0, 8));
+        }
+      } catch (e) { console.error('ADOPT LEGACY FAIL:', e && e.message); }
+    }
 
     // 采集端安装时录入的部门与使用人：仅在资料为空时写入，绝不覆盖管理员手工修改
     const dept = String(body.department || '').trim().slice(0, 40);
     const owner = String(body.owner || '').trim().slice(0, 40);
     const assetNo = String(body.assetNo || '').trim().slice(0, 40);
     const location = String(body.location || '').trim().slice(0, 80);
+    // RMM：软件清单与系统信息落盘（data/rmm/<id>.json）
+    if (body.software || body.sysinfo) {
+      try {
+        const rmmDir = path.join(__dirname, '..', '..', 'data', 'rmm');
+        fs.mkdirSync(rmmDir, { recursive: true });
+        fs.writeFileSync(path.join(rmmDir, reportId + '.json'),
+          JSON.stringify({ at: Date.now(), software: body.software || null, sysinfo: body.sysinfo || null }), 'utf8');
+      } catch (e) { console.error('RMM SOFTINV SAVE FAIL:', e && e.message); }
+    }
     let touched = false;
     if (dept && !String((device.asset && device.asset.department) || '').trim()) {
       device.asset.department = dept;
@@ -45,6 +69,21 @@ app.post('/api/report', (req, res) => {
         by: '采集端安装',
       });
       touched = true;
+    }
+    // 使用人仍为空时，默认登记为该机器当前登录的 Windows 用户（去域名前缀）
+    if (!String((device.asset && device.asset.owner) || '').trim()) {
+      const loginUser = String(body.user || '').split('\\').pop().trim().slice(0, 40);
+      if (loginUser) {
+        device.asset.owner = loginUser;
+        pushUsage(device, {
+          action: 'assign',
+          to: loginUser,
+          department: (device.asset && device.asset.department) || '',
+          note: '默认登记为当前登录用户',
+          by: '系统自动',
+        });
+        touched = true;
+      }
     }
     if (assetNo && !String((device.asset && device.asset.assetNo) || '').trim()) {
       device.asset.assetNo = assetNo;
@@ -108,8 +147,10 @@ app.post('/api/agent/heartbeat', (req, res) => {
   if (!config.agentToken || token !== config.agentToken) {
     return res.status(403).json({ ok: false, error: '采集端密钥无效' });
   }
-  const id = String((req.body || {}).id || req.query.id || '').slice(0, 64);
+  const id = String((req.body || {}).id || req.query.id || '').trim();
   if (!/^[A-Za-z0-9_\-]{1,64}$/.test(id)) return res.status(400).json({ ok: false, error: '缺少设备标识' });
+  const blocked = ctx.identity.check(id, req.body || {}, true);
+  if (blocked) return res.status(409).json({ ok: false, error: blocked });
   const dev = store.get(id);
   if (dev) {
     dev.lastSeen = Date.now();

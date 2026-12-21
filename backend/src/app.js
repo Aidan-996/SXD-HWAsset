@@ -77,7 +77,15 @@ module.exports = function createApp(ctx) {
   runtime.alertMod = alertMod;
 
   /* ---------------- 采集端、设备、扫码页、字典、设置 ---------------- */
+  const identity = require('./lib/assetIdentity').createGuard(require('./db').get(), store, (id, name, detail) => {
+    try {
+      aux.addLog({ userId: 'system', username: 'system', name: '系统', role: 'admin', action: 'asset_conflict',
+        targetType: 'device', targetId: id, targetName: name, detail, ip: '' });
+    } catch (_) { console.error('资产冲突已隔离，写入审计记录失败'); }
+  });
+  require('./routes/vcenter')({ app, store, identity, requireAuth: auth.requireAuth, requirePerm: auth.requirePerm });
   require('./routes/agent')({
+    identity,
     app, config, store, aux, alertMod, broadcast, summarize, pushUsage, presence,
   });
   require('./routes/devices')({
@@ -86,6 +94,10 @@ module.exports = function createApp(ctx) {
     ONLINE_TIMEOUT_MS: ctx.ONLINE_TIMEOUT_MS,
   });
   require('./routes/public')({ app, store, config });
+  require('./routes/rmm')({
+    app, config, store, aux, broadcast, dirs: DIRS,
+    requireAuth: auth.requireAuth, requirePerm: auth.requirePerm, audit: auth.audit,
+  });
   require('./routes/catalog')({
     app, store, config, saveConfigFile, requireAuth: auth.requireAuth,
     requirePerm: auth.requirePerm, audit: auth.audit, broadcast,

@@ -151,7 +151,7 @@ class Store {
   }
 
   isOnline(dev) {
-    return !!dev && (Date.now() - (dev.lastSeen || 0)) < ONLINE_TIMEOUT_MS;
+    return !!dev && !this.identityHolds?.has(dev.id) && (Date.now() - (dev.lastSeen || 0)) < ONLINE_TIMEOUT_MS;
   }
 }
 

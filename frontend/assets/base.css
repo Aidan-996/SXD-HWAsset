@@ -366,3 +366,48 @@ input,textarea,select{font-family:inherit;font-size:14px}
 .badge.danger{background:var(--danger-soft);color:#be123c}
 .badge.blue{background:var(--brand-soft);color:var(--brand-2)}
 
+
+/* ============ 顶栏用户簇（原侧边栏底部迁移） ============ */
+.topbar .conn{margin:0;padding:0 12px 0 0;border-right:1px solid var(--line)}
+.topbar .conn i{width:6px;height:6px}
+.topbar .conn.on i{background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.16)}
+.topbar .conn span{display:none}
+.topbar .me-card{margin:0;padding:3px 12px 3px 4px;border-radius:10px;background:transparent;border-color:transparent;gap:8px}
+.topbar .me-card:hover{background:var(--panel-2);border-color:var(--line)}
+.topbar .me-avatar{width:30px;height:30px;border-radius:9px;flex:0 0 30px;font-size:12.5px}
+.topbar .me-info b{font-size:12.5px;color:var(--text)}
+.topbar .me-info span{font-size:10.5px;color:var(--muted-2)}
+.topbar .link-btn{
+  width:auto;height:30px;padding:0 10px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;
+  background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:12px;text-align:center;
+}
+.topbar .link-btn:hover{color:#e5484d;border-color:rgba(229,72,77,.4);background:rgba(229,72,77,.06)}
+.topbar .link-btn svg{margin-right:0}
+/* 侧边栏去掉底部后导航占满 */
+.sidebar .nav{flex:1;min-height:0}
+
+/* ============ 监控墙 ============ */
+.wall-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.wall-cell{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.wall-cell img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#0b1220}
+.wall-cap{display:flex;gap:8px;align-items:center;padding:7px 10px;font-size:12px}
+.wall-cap b{color:var(--text)}
+.wall-cap span{color:var(--muted-2)}
+.wall-time{margin-left:auto;font-family:Consolas,Menlo,monospace}
+
+/* 远程协助：目标机登录用户 */
+.rd-user{font-size:12px;color:var(--muted);margin-left:10px;white-space:nowrap}
+
+/* ============ 远程协助增强 ============ */
+.rd-dur{font-size:12px;color:var(--muted);margin-left:10px;font-family:Consolas,Menlo,monospace;white-space:nowrap}
+.rd-qsel{height:30px}
+.rd-textbar{
+  display:flex;gap:8px;align-items:center;padding:8px 12px;
+  background:var(--panel);border-top:1px solid var(--line);
+}
+.rd-textbar input[type=text], .rd-textbar input{
+  flex:1;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 12px;
+  background:var(--panel-2);color:var(--text);outline:none;font-size:13px;
+}
+.rd-textbar input:focus{border-color:var(--brand)}
+.rd-textbar button{height:34px;padding:0 14px;border-radius:8px}

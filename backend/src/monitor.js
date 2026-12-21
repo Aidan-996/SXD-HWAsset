@@ -197,6 +197,31 @@ module.exports = function mountMonitor(ctx) {
     res.json({ ok: true });
   });
 
+  /* ---------------- 采集端：在线更新（包哈希下发 + 更新包下载） ---------------- */
+  function agentPkgHash() {
+    try {
+      const crypto = require('crypto');
+      const dir = path.join(__dirname, '..', '..', 'agent');
+      const files = ['HwAssetAgent.collect.ps1', 'HwAssetAgent.lib.ps1', 'HwAssetAgent.ps1', 'Register.ps1'];
+      const h = crypto.createHash('sha256');
+      for (const f of files) h.update(fs.readFileSync(path.join(dir, f)));
+      return h.digest('hex');
+    } catch (e) { return ''; }
+  }
+  app.get('/api/agent/update-package', (req, res) => {
+    if (!agentOk(req)) return res.status(403).json({ ok: false, error: '采集端密钥无效' });
+    const zip = path.join(__dirname, '..', '..', 'agent.zip');
+    if (!fs.existsSync(zip)) return res.status(404).json({ ok: false, error: '更新包不存在' });
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', fs.statSync(zip).size);
+    fs.createReadStream(zip).pipe(res);
+  });
+
+  /* ---------------- 进程黑名单配置（data/blacklist.json） ---------------- */
+  function blacklistCfg() {
+    try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'data', 'blacklist.json'), 'utf8')); } catch (e) { return []; }
+  }
+
   /* ---------------- 采集端：拉取监控配置 ---------------- */
   app.get('/api/agent/monitor-config', (req, res) => {
     if (!agentOk(req)) return res.status(403).json({ ok: false, error: '采集端密钥无效' });
@@ -211,6 +236,8 @@ module.exports = function mountMonitor(ctx) {
       idleSeconds: c.idleSeconds,
       activityEnabled: c.activityEnabled,
       retainDays: c.retainDays,
+      agentUpdate: { hash: agentPkgHash() },
+      blacklist: blacklistCfg(),
     });
   });
 

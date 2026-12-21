@@ -117,7 +117,7 @@ async function rdStart(dev) {
     toast('正在请求「' + dev.hostname + '」…');
     const r = await api('/api/remote/start', {
       method: 'POST',
-      body: JSON.stringify({ deviceId: dev.id, control: canPerm('remote.control') }),
+      body: JSON.stringify({ deviceId: dev.id, control: true }),
     });
     rdOpen(r, dev.hostname);
   } catch (e) {
@@ -126,6 +126,7 @@ async function rdStart(dev) {
 }
 
 function rdOpen(sess, hostname) {
+  console.log('[RD] rdOpen start, sid=' + (sess && sess.sid));
   rdClose(true);
   RD.sid = sess.sid;
   RD.session = sess;
@@ -146,11 +147,14 @@ function rdOpen(sess, hostname) {
         <small id="rdSid">${esc(sess.sid)}</small>
       </div>
       <div class="rd-status" id="rdStat">正在等待对方电脑响应…</div>
+      <span class="rd-dur" id="rdDur"></span>
       <div class="rd-actions">
         <button class="btn btn-sm ${RD.control ? 'btn-primary' : ''}" id="rdCtrl" ${canPerm('remote.control') ? '' : 'disabled'}>
           ${RD.control ? '控制：开' : '控制：关'}
         </button>
-        <button class="btn btn-sm" id="rdText" ${canPerm('remote.control') ? '' : 'disabled'}>发送文字</button>
+        <select class="fsel rd-qsel" id="rdQSel" ${canPerm('settings.edit') ? '' : 'disabled title="需要设置权限"'} title="画质（对新发起的会话生效）">
+          <option value="30,15">流畅</option><option value="50,12" selected>均衡</option><option value="75,8">高清</option>
+        </select>
         <button class="btn btn-sm" id="rdFull">全屏</button>
         <button class="btn btn-sm" id="rdShot">截屏保存</button>
         <button class="btn btn-sm btn-danger" id="rdEnd">结束协助</button>
@@ -159,6 +163,10 @@ function rdOpen(sess, hostname) {
     <div class="rd-stage" id="rdStage">
       <img id="rdImg" alt="远程桌面" draggable="false">
       <div class="rd-wait" id="rdWait"><div class="spin"></div><p>正在等待对方电脑响应…</p><small>对方需开机并保持采集端运行，通常 5 秒内出画面</small></div>
+      </div>
+    <div class="rd-textbar" id="rdTextBar">
+      <input id="rdTextInput" placeholder="${RD.control ? '输入文字，回车发送到对方电脑…' : '开启控制后可发送文字'}" ${RD.control ? '' : 'disabled'}>
+      <button id="rdTextSend" ${RD.control ? '' : 'disabled'}>发送</button>
     </div>
     <div class="rd-foot">
       <span id="rdFootHint">鼠标/键盘操作会实时发送到对方电脑${RD.control ? '' : '（当前仅查看）'}</span>
@@ -168,11 +176,40 @@ function rdOpen(sess, hostname) {
   document.body.appendChild(el);
   document.body.classList.add('rd-lock');
 
+  RD.lastFrameAt = Date.now();
+  const rdQSel = $('#rdQSel');
+  if (rdQSel) rdQSel.addEventListener('change', async () => {
+    const v = (rdQSel.value || '50,12').split(',');
+    try {
+      await api('/api/settings/remote', { method: 'POST', body: JSON.stringify({ quality: Number(v[0]), fps: Number(v[1]) }) });
+      toast('画质已调整：对新发起的会话生效');
+    } catch (e) { toast('调整失败：需要设置权限'); }
+  });
+
   $('#rdImg').addEventListener('load', () => {
     RD.fpsCount++;
+    RD.lastFrameAt = Date.now();
     const wait = $('#rdWait');
     if (wait) wait.remove();
+    const stat = $('#rdStat');
+    if (stat) stat.textContent = '实时画面';
+    const dot = $('#rdDot');
+    if (dot) dot.style.background = '#3ddc84';
   });
+  RD.dur0 = Date.now();
+  setInterval(() => {
+    const dur = $('#rdDur');
+    if (!dur) return;
+    if (RD.stopLoop) { dur.textContent = '已结束'; return; }
+    const sec = Math.floor((Date.now() - RD.dur0) / 1000);
+    dur.textContent = '协助中 ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    const stat = $('#rdStat');
+    if (stat && RD.sid) {
+      const stale = Date.now() - (RD.lastFrameAt || 0) > 20000;
+      const waiting = document.getElementById('rdWait');
+      stat.textContent = stale ? '画面中断，等待对方恢复…' : '实时画面';
+    }
+  }, 1000);
   $('#rdShot').addEventListener('click', async () => {
     if (!RD.blobUrl) { toast('还没有画面可截取'); return; }
     try {
@@ -197,20 +234,57 @@ function rdOpen(sess, hostname) {
     if (!document.fullscreenElement) stage.requestFullscreen?.().catch(() => {});
     else document.exitFullscreen?.();
   });
-  $('#rdCtrl').addEventListener('click', () => {
-    if (!canPerm('remote.control')) return;
-    RD.control = !RD.control;
-    $('#rdCtrl').textContent = RD.control ? '控制：开' : '控制：关';
-    $('#rdCtrl').classList.toggle('btn-primary', RD.control);
-    $('#rdFootHint') && ($('#rdFootHint').textContent = RD.control ? '' : '（当前仅查看）');
-    toast(RD.control ? '已开启控制' : '已关闭控制（仅查看）');
-    if (RD.control) $('#rdStage').focus();
+  const rdApplyControlUI = () => {
+    const btn = $('#rdCtrl'); if (!btn) return;
+    btn.textContent = RD.control ? '控制：开' : '控制：关';
+    btn.classList.toggle('btn-primary', RD.control);
+    $('#rdFootHint') && ($('#rdFootHint').textContent = RD.control ? '鼠标/键盘操作会实时发送到对方电脑' : '当前仅查看');
+    const tbar = $('#rdTextBar'), tin = $('#rdTextInput'), tsnd = $('#rdTextSend');
+    if (tbar) { tbar.style.opacity = RD.control ? '1' : '0.45'; }
+    if (tin) tin.disabled = !RD.control;
+    if (tsnd) tsnd.disabled = !RD.control;
+    if (RD.control) { const st = $('#rdStage'); if (st) st.focus(); }
     else rdReleaseKeys();
+  };
+  const rdSetControl = async (want) => {
+    if (!canPerm('remote.control') || !RD.sid) return;
+    const btn = $('#rdCtrl'); if (btn) btn.disabled = true;
+    try {
+      const r = await api('/api/remote/' + encodeURIComponent(RD.sid) + '/control', {
+        method: 'POST', body: JSON.stringify({ control: !!want }),
+      });
+      RD.control = !!r.control;
+      rdApplyControlUI();
+      toast(RD.control ? '已开启控制（可操作对方鼠标键盘）' : '已关闭控制（仅查看）');
+    } catch (e) {
+      toast('切换控制失败：' + (e.message || '会话已结束')); rdReleaseKeys();
+    } finally { if (btn) btn.disabled = false; }
+  };
+  $('#rdCtrl').addEventListener('click', () => { rdSetControl(!RD.control); });
+  const rdTextSend = () => {
+    const i = $('#rdTextInput');
+    const t = (i && i.value) || '';
+    if (!t) return;
+    rdPush({ t: 'txt', s: t });
+    i.value = '';
+    $('#rdStage').focus();
+  };
+  $('#rdTextSend').addEventListener('click', rdTextSend);
+  $('#rdTextInput').addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); rdTextSend(); }
   });
-  $('#rdText').addEventListener('click', () => {
-    const t = prompt('输入要发送到对方电脑的文字（会粘贴到对方当前光标位置）');
-    if (t) rdPush({ t: 'txt', s: t });
-  });
+  /* Ctrl+V：把本机剪贴板文字直接输入到对方 */
+  RD._paste = (e) => {
+    if (!RD.control) return;
+    if (!(e.ctrlKey && (e.key === 'v' || e.key === 'V'))) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    e.preventDefault();
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then((t) => { if (t) rdPush({ t: 'txt', s: t }); }).catch(() => { toast('无法读取剪贴板（浏览器权限）'); });
+    } else { toast('浏览器不支持读取剪贴板'); }
+  };
+  window.addEventListener('keydown', RD._paste);
 
   const img = $('#rdImg');
   const stage = $('#rdStage');
@@ -246,7 +320,7 @@ function rdOpen(sess, hostname) {
 
   const keyHandler = (down) => (e) => {
     if (!RD.control) return;
-    if (e.key === 'Escape') { if (down) { RD.control = false; $('#rdCtrl').textContent = '控制：关'; $('#rdCtrl').classList.remove('btn-primary'); rdReleaseKeys(); } return; }
+    if (e.key === 'Escape') { if (down && RD.control) rdSetControl(false); return; }
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (e.keyCode === 116 || e.keyCode === 123) return; // F5 / F12 留给浏览器
@@ -392,6 +466,7 @@ async function rdClose(silent) {
   if (RD.statusTimer) { clearInterval(RD.statusTimer); RD.statusTimer = null; }
   if (RD._kd) { window.removeEventListener('keydown', RD._kd); RD._kd = null; }
   if (RD._ku) { window.removeEventListener('keyup', RD._ku); RD._ku = null; }
+  if (RD._paste) { window.removeEventListener('keydown', RD._paste); RD._paste = null; }
   const el = $('#rdOverlay');
   if (el) el.remove();
   document.body.classList.remove('rd-lock');

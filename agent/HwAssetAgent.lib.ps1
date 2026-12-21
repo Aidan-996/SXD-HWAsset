@@ -432,3 +432,155 @@ function Invoke-FileCmd {
         Post-FileResult -ReqId $rid -Payload @{ reqId = $rid; error = ($act + '失败：' + $_.Exception.Message) }
     }
 }
+
+# ---------- 在线更新：与服务器包哈希比对，不一致则下载自替换并重启 ----------
+function Get-HwaSelfHash {
+    $files = @('HwAssetAgent.collect.ps1', 'HwAssetAgent.lib.ps1', 'HwAssetAgent.ps1', 'Register.ps1') | Sort-Object
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $ms = New-Object System.IO.MemoryStream
+        foreach ($f in $files) {
+            $b = [System.IO.File]::ReadAllBytes((Join-Path $scriptDir $f))
+            $ms.Write($b, 0, $b.Length)
+        }
+        return ([System.BitConverter]::ToString($sha.ComputeHash($ms.ToArray()))).Replace('-', '').ToLower()
+    } finally { $sha.Dispose() }
+}
+function Invoke-HwaDownload {
+    param([string]$Uri, [string]$OutFile, [string]$Token = '')
+    if ($PSVersionTable.PSVersion.Major -ge 3) {
+        Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing -TimeoutSec 120 -Headers @{ 'X-Agent-Token' = $Token }
+        return
+    }
+    $wh = New-Object -ComObject WinHttp.WinHttpRequest.5.1
+    $wh.SetTimeouts(10000, 10000, 60000, 60000)
+    $wh.Open('GET', $Uri, $false)
+    if ($Token) { $wh.SetRequestHeader('X-Agent-Token', $Token) }
+    $wh.Send()
+    if ($wh.Status -ne 200) { throw ('HTTP ' + $wh.Status) }
+    $ad = New-Object -ComObject ADODB.Stream
+    $ad.Type = 1
+    $ad.Open()
+    $ad.Write($wh.ResponseBody)
+    $ad.SaveToFile($OutFile, 2)
+    $ad.Close()
+}
+function Update-HwaFromServer {
+    # OTA 自更新 v3：独立 cmd 进程下载/解压/替换/重启；不拉起隐藏 PowerShell（避免火绒 HIPS 拦截）
+    if (-not $script:agentPkgHashRemote) { return }
+    if ($script:hwaUpdating) { return }
+    $self = Get-HwaSelfHash
+    if ($self -eq $script:agentPkgHashRemote) { return }
+    $script:hwaUpdating = $true
+    Write-Log ('发现采集端新版本（' + $script:agentPkgHashRemote.Substring(0, 8) + '），启动独立更新进程')
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) ('hwa_up_' + (Get-Date -Format 'HHmmss'))
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+    $up = Join-Path $work 'do-update.cmd'
+    $nl = [Environment]::NewLine
+    $lines = @(
+        '@echo off',
+        'rem HWAsset OTA updater (detached) v3',
+        ('set "LOG=' + $work + '\update.log"'),
+        'echo %date% %time% start >> "%LOG%"',
+        '%SystemRoot%\System32\curl.exe -s -S -f --max-time 300 -H "X-Agent-Token: __TOKEN__" -o "__WORK__\update.zip" "__URL__" >> "%LOG%" 2>&1',
+        'if not exist "__WORK__\update.zip" goto :fail',
+        '%SystemRoot%\System32\tar.exe -xf "__WORK__\update.zip" -C "__WORK__" >> "%LOG%" 2>&1',
+        'if not exist "__WORK__\agent\HwAssetAgent.ps1" goto :fail',
+        'echo extracted >> "%LOG%"',
+        'schtasks /end /tn HwAssetAgent >nul 2>&1',
+        'ping -n 2 127.0.0.1 >nul',
+        ':retry',
+        'copy /y "__WORK__\agent\HwAssetAgent.ps1" "%ProgramData%\HwAsset\" >nul 2>&1',
+        'copy /y "__WORK__\agent\HwAssetAgent.lib.ps1" "%ProgramData%\HwAsset\" >nul 2>&1',
+        'copy /y "__WORK__\agent\HwAssetAgent.collect.ps1" "%ProgramData%\HwAsset\" >nul 2>&1',
+        'copy /y "__WORK__\agent\Register.ps1" "%ProgramData%\HwAsset\" >nul 2>&1',
+        'if exist "__WORK__\agent\guard.cmd" copy /y "__WORK__\agent\guard.cmd" "%ProgramData%\HwAsset\" >nul 2>&1',
+        'if exist "__WORK__\agent\huorong-trust.ps1" copy /y "__WORK__\agent\huorong-trust.ps1" "%ProgramData%\HwAsset\" >nul 2>&1',
+        'fc /b "__WORK__\agent\HwAssetAgent.ps1" "%ProgramData%\HwAsset\HwAssetAgent.ps1" >nul 2>&1',
+        'if errorlevel 1 ( ping -n 3 127.0.0.1 >nul & goto retry )',
+        'fc /b "__WORK__\agent\HwAssetAgent.lib.ps1" "%ProgramData%\HwAsset\HwAssetAgent.lib.ps1" >nul 2>&1',
+        'if errorlevel 1 ( ping -n 3 127.0.0.1 >nul & goto retry )',
+        'fc /b "__WORK__\agent\HwAssetAgent.collect.ps1" "%ProgramData%\HwAsset\HwAssetAgent.collect.ps1" >nul 2>&1',
+        'if errorlevel 1 ( ping -n 3 127.0.0.1 >nul & goto retry )',
+        'schtasks /run /tn HwAssetAgent >nul 2>&1',
+        'echo %date% %time% done >> "%LOG%"',
+        'rmdir /s /q "__WORK__"',
+        'del "%~f0"',
+        'exit /b 0',
+        ':fail',
+        'echo %date% %time% FAILED >> "%LOG%"',
+        'exit /b 1'
+    )
+    $uc = ($lines -join $nl)
+    $uc = $uc.Replace('__WORK__', $work).Replace('__URL__', ($Server + '/api/agent/update-package')).Replace('__TOKEN__', $Token)
+    [IO.File]::WriteAllText($up, $uc, [Text.Encoding]::ASCII)
+    Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c "' + $up + '"') -WindowStyle Hidden
+    Write-Log '在线更新：独立更新进程已启动（下载/替换/重启由其完成）'
+    Release-AgentMutex
+    exit 0
+}
+
+# ---------- RMM 运维扩展（命令执行 / USB 检测 / 黑名单 / 软件清单 / 系统信息） ----------
+function Get-HwaUsbDrives {
+    $out = @()
+    try {
+        Get-WmiObject Win32_LogicalDisk -Filter 'DriveType=2' -ErrorAction Stop | ForEach-Object { $out += $_.DeviceID }
+    } catch {}
+    return ($out -join ',')
+}
+function Get-HwaBlacklistHit {
+    param([string[]]$Names)
+    if (-not $Names -or $Names.Count -eq 0) { return '' }
+    try {
+        $procs = Get-Process -ErrorAction SilentlyContinue
+        foreach ($p in $procs) {
+            foreach ($n in $Names) {
+                if ($n -and $p.ProcessName -like $n) { return ($p.ProcessName + '|' + $p.Id) }
+            }
+        }
+    } catch {}
+    return ''
+}
+function Get-HwaSoftware {
+    $out = @()
+    $paths = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    foreach ($p in $paths) {
+        try {
+            Get-ItemProperty $p -ErrorAction SilentlyContinue | ForEach-Object {
+                if ($_.DisplayName) {
+                    $out += @{ n = [string]$_.DisplayName; v = [string]$_.DisplayVersion; pub = [string]$_.Publisher }
+                }
+            }
+        } catch {}
+    }
+    $seen = @{}
+    $uniq = @()
+    foreach ($i in $out) {
+        if ($i.n -and -not $seen.ContainsKey($i.n.ToLower())) { $seen[$i.n.ToLower()] = 1; $uniq += $i }
+    }
+    return $uniq
+}
+function Get-HwaSysInfo {
+    $r = @{ hotfix = 0; autostart = @(); lastboot = '' }
+    try { $r.hotfix = @(Get-WmiObject Win32_QuickFixEngineering -ErrorAction SilentlyContinue).Count } catch {}
+    try {
+        Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue | ForEach-Object {
+            $_.PSObject.Properties | ForEach-Object {
+                if ($_.Name -notlike 'PS*') { $r.autostart += ($_.Name + ' = ' + [string]$_.Value) }
+            }
+        }
+    } catch {}
+    try { $r.lastboot = [string]((Get-WmiObject Win32_OperatingSystem -ErrorAction SilentlyContinue).LastBootUpTime) } catch {}
+    return $r
+}
+function Invoke-HwaCmdLocal {
+    param([string]$Cmd)
+    try {
+        $out = cmd.exe /c $Cmd 2>&1 | Out-String
+        if ($out.Length -gt 65536) { $out = $out.Substring(0, 65536) }
+        return $out
+    } catch { return ('执行失败: ' + $_.Exception.Message) }
+}

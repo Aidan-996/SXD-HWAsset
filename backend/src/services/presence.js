@@ -26,6 +26,11 @@ function markOnline(dev) {
 
 setInterval(() => {
   for (const d of Object.values(store.devices)) {
+    // 身份隔离不是超时，不能把混合档案的离线告警发给最后一次上报的主机。
+    if (store.identityHolds?.has(d.id)) {
+      devOnline.set(d.id, false);
+      continue;
+    }
     const on = store.isOnline(d);
     const was = devOnline.get(d.id);
     if (was === true && !on) {

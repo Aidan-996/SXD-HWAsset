@@ -36,6 +36,11 @@ function routeFromHash() {
   }
   else if (parts[0] === 'locations') state.route = { name: 'locations', id: null };
   else if (parts[0] === 'maintain') state.route = { name: 'maintain', id: null };
+  else if (parts[0] === 'wall') state.route = { name: 'wall', id: null };
+  else if (parts[0] === 'vcenter') state.route = { name: 'vcenter', id: null };
+  else if (parts[0] === 'ntp') state.route = { name: 'ntp', id: null };
+  else if (parts[0] === 'rmm') state.route = { name: 'rmm', id: null };
+  else if (parts[0] === 'dist') state.route = { name: 'dist', id: null };
   else state.route = { name: 'overview', id: null };
   render();
 }
@@ -104,6 +109,11 @@ function render() {
   else if (r === 'settings') renderSettings();
   else if (r === 'locations') renderLocationsView();
   else if (r === 'maintain') renderMaintainView();
+  else if (r === 'wall') renderWallView();
+  else if (r === 'vcenter') renderVcenterView();
+  else if (r === 'ntp') renderNtpView();
+  else if (r === 'rmm') renderRmmView();
+  else if (r === 'dist') renderDistView();
 
   window.scrollTo({ top: 0, behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
 }
