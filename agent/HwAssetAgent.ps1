@@ -481,9 +481,7 @@ Write-Log ('采集端启动 v{0}  服务器={1}  心跳={2}s  屏幕循环={3}s'
 $machineId = Get-MachineId
 Write-Log ('设备唯一标识: ' + $machineId)
 
-if (-not $Once) {
-    try { Start-HwaDesktopOsd } catch { }
-}
+# 桌面信息窗已按需求关闭（不再在桌面右上角显示 IP / 主机 / 用户）
 
 $inventory = $null
 $software = $null
