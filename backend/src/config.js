@@ -7,7 +7,7 @@ const crypto = require('crypto');
 module.exports = function createConfig(ROOT) {
 /* ---------------------------- 配置 ---------------------------- */
 const CONFIG_FILE = path.join(ROOT, 'config.json');
-const config = { port: 8899, password: 'admin123', agentToken: '', title: '苏州首鑫达网络科技有限公司IT电脑硬件资产管理系统' };
+const config = { port: 8899, password: 'admin123', agentToken: '', title: '美特隆IT电脑硬件资产管理系统' };
 
 /* 配置文件统一走这里写：临时文件 + rename 原子落盘，并保留上一份 .bak。
  * 以前是直接 writeFileSync，断电/强杀正好落在写一半时会留下半个 JSON；

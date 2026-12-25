@@ -21,7 +21,7 @@ app.get('/api/settings', requireAuth, (req, res) => {
     user: publicUser(req.user),
     settings: {
       title: config.title,
-      org: config.org || '苏州首鑫达网络科技有限公司',
+      org: config.org || '美特隆',
       phone: config.phone || '',
       cardNote: config.cardNote || '',
       agentToken: isAdmin ? config.agentToken : '',
